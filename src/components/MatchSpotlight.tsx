@@ -150,7 +150,7 @@ export function MatchSpotlight({
         display: 'grid',
         gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(4, auto)' },
         gap: { xs: 1, md: 1.4 },
-        justifyContent: 'start',
+        justifyContent: 'center',
         alignItems: 'center',
       }}
     >
@@ -308,7 +308,7 @@ export function MatchSpotlight({
                         spacing={1}
                         sx={{
                           alignItems: 'center',
-                          justifyContent: { xs: 'center', sm: 'flex-start' },
+                          justifyContent: 'center',
                           flexWrap: 'wrap',
                           rowGap: 0.8,
                           mb: { xs: 0.9, md: 1.2 },
@@ -401,9 +401,11 @@ export function MatchSpotlight({
                         sx={{
                           display: { xs: 'none', sm: 'flex' },
                           alignItems: 'center',
+                          justifyContent: 'center',
                           flexWrap: 'wrap',
                           rowGap: 0.6,
                           maxWidth: 920,
+                          mx: 'auto',
                         }}
                       >
                         <Stack direction="row" spacing={1.2} sx={{ alignItems: 'center', minWidth: 0 }}>
@@ -452,11 +454,11 @@ export function MatchSpotlight({
                         sx={{
                           mt: { xs: 1, md: 1.3 },
                           alignItems: 'center',
-                          justifyContent: { xs: 'center', sm: 'flex-start' },
+                          justifyContent: 'center',
                           flexWrap: 'wrap',
                           rowGap: 0.6,
                           color: 'text.secondary',
-                          textAlign: { xs: 'center', sm: 'left' },
+                          textAlign: 'center',
                         }}
                       >
                         <Stack direction="row" spacing={0.4} sx={{ alignItems: 'center' }}>
@@ -486,7 +488,7 @@ export function MatchSpotlight({
               <Stack
                 direction="row"
                 spacing={0.6}
-                sx={{ mt: 1.4, alignItems: 'center', justifyContent: { xs: 'center', sm: 'flex-start' } }}
+                sx={{ mt: 1.4, alignItems: 'center', justifyContent: 'center' }}
               >
                 {slides.map((match, index) => (
                   <Box
@@ -534,6 +536,7 @@ export function MatchSpotlight({
                 fontWeight: 800,
                 color: 'primary.main',
                 mb: { xs: 1, md: 1.3 },
+                textAlign: 'center',
               }}
             >
               WELCOME TO KAMBUMBU
@@ -545,6 +548,8 @@ export function MatchSpotlight({
                 lineHeight: 1.08,
                 letterSpacing: '-0.02em',
                 maxWidth: 780,
+                mx: 'auto',
+                textAlign: 'center',
               }}
             >
               Local sport, one home.
@@ -556,6 +561,8 @@ export function MatchSpotlight({
                 lineHeight: 1.6,
                 color: 'text.secondary',
                 maxWidth: 760,
+                mx: 'auto',
+                textAlign: 'center',
               }}
             >
               Kambumbu connects teams, players and fans. Find an opponent, book a friendly, run a
