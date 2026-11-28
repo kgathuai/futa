@@ -144,7 +144,8 @@ export function MatchSpotlight({
   const actions = (
     <Box
       sx={{
-        // Sits right under the match details; the CardContent centres the pair.
+        // Pin the call-to-action row to the bottom edge of the banner.
+        mt: 'auto',
         pt: { xs: 2.2, md: 3 },
         // Neat 2×2 grid on phones/tablets, one row on desktop.
         display: 'grid',
@@ -255,18 +256,19 @@ export function MatchSpotlight({
           flexDirection: 'column',
           flex: 1,
           width: '100%',
-          // Centre the whole block — headline plus call-to-action row — so the
-          // banner has even breathing room above and below.
-          justifyContent: 'center',
           p: { xs: 3, sm: 4, md: 5.5 },
           '&:last-child': { pb: { xs: 3, sm: 4, md: 5.5 } },
         }}
       >
         <Box
           sx={{
+            // Headline block takes the free height above the buttons and
+            // centres itself in it.
+            flex: 1,
             minHeight: 0,
             display: 'flex',
             flexDirection: 'column',
+            justifyContent: 'center',
           }}
         >
         {slides.length > 0 ? (
