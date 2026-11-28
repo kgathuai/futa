@@ -2369,6 +2369,23 @@ export const store = {
     const exists = await MatchModel.exists({ id: matchId })
     return exists ? { status: 'already-liked' as const } : { status: 'not-found' as const }
   },
+  unlikeMatch: async (matchId: string, accountId: string) => {
+    const updated = await MatchModel.findOneAndUpdate(
+      { id: matchId, likedByAccountIds: accountId },
+      {
+        $inc: { 'engagement.likes': -1 },
+        $pull: { likedByAccountIds: accountId },
+      },
+      { returnDocument: 'after' },
+    ).lean()
+
+    if (updated) {
+      return { status: 'updated' as const, match: updated }
+    }
+
+    const exists = await MatchModel.exists({ id: matchId })
+    return exists ? { status: 'not-liked' as const } : { status: 'not-found' as const }
+  },
   commentOnMatch: async (matchId: string, comment: string, authorName: string, authorAccountId: string) => {
     const safeComment = comment.trim()
     const safeAuthor = authorName.trim()
@@ -2446,6 +2463,72 @@ export const store = {
 
     if (alreadyLiked) {
       return { status: 'already-liked' as const }
+    }
+
+    if (!touched) {
+      return { status: 'comment-not-found' as const }
+    }
+
+    const updated = await MatchModel.findOneAndUpdate(
+      { id: matchId },
+      { $set: { comments: nextComments } },
+      { returnDocument: 'after' },
+    ).lean()
+
+    if (!updated) {
+      return { status: 'not-found' as const }
+    }
+
+    return { status: 'updated' as const, match: updated }
+  },
+  unlikeCommentOnMatch: async (matchId: string, commentId: string, accountId: string) => {
+    const existing = await MatchModel.findOne({ id: matchId }).lean<{ comments?: unknown } | null>()
+    if (!existing) {
+      return { status: 'not-found' as const }
+    }
+
+    const comments = normalizeStoredComments(existing.comments)
+    let touched = false
+    let notLiked = false
+
+    const nextComments = comments.map((comment) => {
+      if (comment.id === commentId) {
+        if (!comment.likedByAccountIds.includes(accountId)) {
+          notLiked = true
+          return comment
+        }
+
+        touched = true
+        return {
+          ...comment,
+          likes: Math.max(0, comment.likes - 1),
+          likedByAccountIds: comment.likedByAccountIds.filter((id) => id !== accountId),
+        }
+      }
+
+      const nextReplies = comment.replies.map((reply) => {
+        if (reply.id !== commentId) {
+          return reply
+        }
+
+        if (!reply.likedByAccountIds.includes(accountId)) {
+          notLiked = true
+          return reply
+        }
+
+        touched = true
+        return {
+          ...reply,
+          likes: Math.max(0, reply.likes - 1),
+          likedByAccountIds: reply.likedByAccountIds.filter((id) => id !== accountId),
+        }
+      })
+
+      return nextReplies === comment.replies ? comment : { ...comment, replies: nextReplies }
+    })
+
+    if (notLiked) {
+      return { status: 'not-liked' as const }
     }
 
     if (!touched) {

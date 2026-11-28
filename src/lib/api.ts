@@ -547,6 +547,11 @@ export const api = {
       method: 'POST',
       token,
     }),
+  unlikeMatch: (matchId: string, token: string) =>
+    request<MatchAnnouncement>(`/api/matches/${matchId}/like`, {
+      method: 'DELETE',
+      token,
+    }),
   commentOnMatch: (matchId: string, comment: string, token: string) =>
     request<MatchAnnouncement>(`/api/matches/${matchId}/comment`, {
       method: 'POST',
@@ -556,6 +561,11 @@ export const api = {
   likeMatchComment: (matchId: string, commentId: string, token: string) =>
     request<MatchAnnouncement>(`/api/matches/${matchId}/comments/${commentId}/like`, {
       method: 'POST',
+      token,
+    }),
+  unlikeMatchComment: (matchId: string, commentId: string, token: string) =>
+    request<MatchAnnouncement>(`/api/matches/${matchId}/comments/${commentId}/like`, {
+      method: 'DELETE',
       token,
     }),
   replyToMatchComment: (matchId: string, commentId: string, comment: string, token: string) =>

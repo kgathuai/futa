@@ -161,7 +161,7 @@ export function HomePage() {
     return (teamName: string) => teamLogos[teamName]
   }, [teamLogos])
 
-  const handleLike = async (matchId: string): Promise<boolean> => {
+  const handleLike = async (matchId: string, like: boolean): Promise<boolean> => {
     const token = api.getToken()
     if (!token) {
       setEngagementMessage('Please log in to like matches.')
@@ -169,12 +169,12 @@ export function HomePage() {
     }
 
     try {
-      const updatedMatch = await api.likeMatch(matchId, token)
+      const updatedMatch = like ? await api.likeMatch(matchId, token) : await api.unlikeMatch(matchId, token)
       updateMatch(updatedMatch)
-      setEngagementMessage('Match liked!')
+      setEngagementMessage(like ? 'Match liked!' : 'Match unliked.')
       return true
     } catch (error) {
-      setEngagementMessage(error instanceof Error ? error.message : 'Failed to like match.')
+      setEngagementMessage(error instanceof Error ? error.message : 'Failed to update like.')
       return false
     }
   }
@@ -197,7 +197,7 @@ export function HomePage() {
     }
   }
 
-  const handleCommentLike = async (matchId: string, commentId: string): Promise<boolean> => {
+  const handleCommentLike = async (matchId: string, commentId: string, like: boolean): Promise<boolean> => {
     const token = api.getToken()
     if (!token) {
       setEngagementMessage('Please log in to like comments.')
@@ -205,11 +205,13 @@ export function HomePage() {
     }
 
     try {
-      const updatedMatch = await api.likeMatchComment(matchId, commentId, token)
+      const updatedMatch = like
+        ? await api.likeMatchComment(matchId, commentId, token)
+        : await api.unlikeMatchComment(matchId, commentId, token)
       updateMatch(updatedMatch)
       return true
     } catch (error) {
-      setEngagementMessage(error instanceof Error ? error.message : 'Failed to like comment.')
+      setEngagementMessage(error instanceof Error ? error.message : 'Failed to update like.')
       return false
     }
   }

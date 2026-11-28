@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import FavoriteBorderOutlinedIcon from '@mui/icons-material/FavoriteBorderOutlined'
+import FavoriteRoundedIcon from '@mui/icons-material/FavoriteRounded'
 import ChatBubbleOutlineOutlinedIcon from '@mui/icons-material/ChatBubbleOutlineOutlined'
 import StarOutlineRoundedIcon from '@mui/icons-material/StarOutlineRounded'
 import type { MatchAnnouncement, MatchComment } from '../types'
@@ -8,9 +9,9 @@ import type { MatchAnnouncement, MatchComment } from '../types'
 interface MatchEngagementPanelProps {
   match: MatchAnnouncement
   canInteract: boolean
-  onLike: (matchId: string) => Promise<boolean>
+  onLike: (matchId: string, like: boolean) => Promise<boolean>
   onComment: (matchId: string, comment: string) => Promise<boolean>
-  onCommentLike: (matchId: string, commentId: string) => Promise<boolean>
+  onCommentLike: (matchId: string, commentId: string, like: boolean) => Promise<boolean>
   onCommentReply: (matchId: string, commentId: string, comment: string) => Promise<boolean>
   onRate: (matchId: string, rating: number) => Promise<boolean>
 }
@@ -104,11 +105,16 @@ export function MatchEngagementPanel({
         <Button
           size="small"
           variant="text"
-          onClick={() => void onCommentLike(match.id, entry.id)}
-          disabled={!canInteract || entry.likedByMe}
-          sx={{ minWidth: 0, p: 0, textTransform: 'none' }}
+          onClick={() => void onCommentLike(match.id, entry.id, !entry.likedByMe)}
+          disabled={!canInteract}
+          sx={{
+            minWidth: 0,
+            p: 0,
+            textTransform: 'none',
+            color: entry.likedByMe ? '#4ce3a3' : undefined,
+          }}
         >
-          Like ({entry.likes}){entry.likedByMe ? ' *' : ''}
+          {entry.likedByMe ? 'Liked' : 'Like'} ({entry.likes})
         </Button>
         <Button
           size="small"
@@ -179,11 +185,17 @@ export function MatchEngagementPanel({
                   <Button
                     size="small"
                     variant="text"
-                    onClick={() => void onCommentLike(match.id, reply.id)}
-                    disabled={!canInteract || reply.likedByMe}
-                    sx={{ mt: 0.25, minWidth: 0, p: 0, textTransform: 'none' }}
+                    onClick={() => void onCommentLike(match.id, reply.id, !reply.likedByMe)}
+                    disabled={!canInteract}
+                    sx={{
+                      mt: 0.25,
+                      minWidth: 0,
+                      p: 0,
+                      textTransform: 'none',
+                      color: reply.likedByMe ? '#4ce3a3' : undefined,
+                    }}
                   >
-                    Like ({reply.likes}){reply.likedByMe ? ' *' : ''}
+                    {reply.likedByMe ? 'Liked' : 'Like'} ({reply.likes})
                   </Button>
                 </Box>
               ))}
@@ -210,8 +222,9 @@ export function MatchEngagementPanel({
         <Button
           size="small"
           variant="text"
-          onClick={() => void onLike(match.id)}
-          disabled={!canInteract || match.likedByMe}
+          aria-label={match.likedByMe ? 'Unlike match' : 'Like match'}
+          onClick={() => void onLike(match.id, !match.likedByMe)}
+          disabled={!canInteract}
           sx={{ minWidth: 0, p: 0, color: 'text.secondary', textTransform: 'none', justifyContent: 'flex-start' }}
         >
           <Stack direction="row" spacing={0.7} sx={{ alignItems: 'center', minWidth: 0 }}>
@@ -225,7 +238,11 @@ export function MatchEngagementPanel({
                 color: '#aab1c4',
               }}
             >
-              <FavoriteBorderOutlinedIcon sx={{ fontSize: '0.9rem' }} />
+              {match.likedByMe ? (
+                <FavoriteRoundedIcon sx={{ fontSize: '0.9rem', color: '#4ce3a3' }} />
+              ) : (
+                <FavoriteBorderOutlinedIcon sx={{ fontSize: '0.9rem' }} />
+              )}
             </Box>
             <Typography sx={{ lineHeight: 1.1, fontWeight: 700, color: '#b7bfd3', fontSize: '0.76rem' }}>
               {match.engagement.likes}
@@ -236,6 +253,7 @@ export function MatchEngagementPanel({
         <Button
           size="small"
           variant="text"
+          aria-label="Match comments"
           onClick={() => setCommentsDialogOpen(true)}
           sx={{ minWidth: 0, p: 0, color: 'text.secondary', textTransform: 'none', justifyContent: 'flex-start' }}
         >
@@ -261,6 +279,7 @@ export function MatchEngagementPanel({
         <Button
           size="small"
           variant="text"
+          aria-label="Rate match"
           onClick={() => setExpandedRating((prev) => !prev)}
           disabled={!canInteract}
           sx={{ minWidth: 0, p: 0, color: 'text.secondary', textTransform: 'none', ml: 'auto', justifyContent: 'flex-start' }}

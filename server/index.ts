@@ -865,7 +865,46 @@ app.post('/api/matches/:matchId/like', async (req, res) => {
   }
 
   if (result.status === 'already-liked') {
-    res.status(409).json({ error: 'You can only like a match once.' })
+    const current = await store.getMatchById(matchId)
+    if (!current) {
+      res.status(404).json({ error: 'Match not found.' })
+      return
+    }
+
+    res.json(sanitizeMatchForViewer(current as MatchWithInteractions, user.id))
+    return
+  }
+
+  res.json(sanitizeMatchForViewer(result.match as MatchWithInteractions, user.id))
+})
+
+app.delete('/api/matches/:matchId/like', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+
+  const matchId = req.params.matchId?.trim()
+  if (!matchId) {
+    res.status(400).json({ error: 'Match id is required.' })
+    return
+  }
+
+  const result = await store.unlikeMatch(matchId, user.id)
+  if (result.status === 'not-found') {
+    res.status(404).json({ error: 'Match not found.' })
+    return
+  }
+
+  if (result.status === 'not-liked') {
+    const current = await store.getMatchById(matchId)
+    if (!current) {
+      res.status(404).json({ error: 'Match not found.' })
+      return
+    }
+
+    res.json(sanitizeMatchForViewer(current as MatchWithInteractions, user.id))
     return
   }
 
@@ -922,7 +961,52 @@ app.post('/api/matches/:matchId/comments/:commentId/like', async (req, res) => {
   }
 
   if (result.status === 'already-liked') {
-    res.status(409).json({ error: 'You can only like a comment once.' })
+    const current = await store.getMatchById(matchId)
+    if (!current) {
+      res.status(404).json({ error: 'Match not found.' })
+      return
+    }
+
+    res.json(sanitizeMatchForViewer(current as MatchWithInteractions, user.id))
+    return
+  }
+
+  res.json(sanitizeMatchForViewer(result.match as MatchWithInteractions, user.id))
+})
+
+app.delete('/api/matches/:matchId/comments/:commentId/like', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+
+  const matchId = req.params.matchId?.trim()
+  const commentId = req.params.commentId?.trim()
+  if (!matchId || !commentId) {
+    res.status(400).json({ error: 'Match id and comment id are required.' })
+    return
+  }
+
+  const result = await store.unlikeCommentOnMatch(matchId, commentId, user.id)
+  if (result.status === 'not-found') {
+    res.status(404).json({ error: 'Match not found.' })
+    return
+  }
+
+  if (result.status === 'comment-not-found') {
+    res.status(404).json({ error: 'Comment not found.' })
+    return
+  }
+
+  if (result.status === 'not-liked') {
+    const current = await store.getMatchById(matchId)
+    if (!current) {
+      res.status(404).json({ error: 'Match not found.' })
+      return
+    }
+
+    res.json(sanitizeMatchForViewer(current as MatchWithInteractions, user.id))
     return
   }
 
