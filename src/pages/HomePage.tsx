@@ -69,8 +69,9 @@ export function HomePage() {
   useAutoHide(engagementMessage, () => setEngagementMessage(''))
 
   const normalizedRole = loggedInRole?.trim().toLowerCase() ?? ''
-  const openAccountPanel = () => {
-    document.querySelector<HTMLButtonElement>('[aria-label="Account"]')?.click()
+  // Open the account drawer straight on the right tab.
+  const openAuthPanel = (view: 'login' | 'register') => {
+    window.dispatchEvent(new CustomEvent('kambumbu:open-auth', { detail: { view } }))
   }
   const canCreateHere =
     Boolean(loggedInUser) &&
@@ -409,7 +410,8 @@ export function HomePage() {
         isGuest={!loggedInUser}
         canCreateMatch={canCreateHere}
         onCreateMatch={() => setShowAnnounceForm(true)}
-        onRegister={openAccountPanel}
+        onLogin={() => openAuthPanel('login')}
+        onRegister={() => openAuthPanel('register')}
       />
 
       <Box>

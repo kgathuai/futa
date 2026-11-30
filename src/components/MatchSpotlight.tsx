@@ -32,6 +32,7 @@ export interface MatchSpotlightProps {
   isGuest: boolean
   canCreateMatch: boolean
   onCreateMatch: () => void
+  onLogin: () => void
   onRegister: () => void
 }
 
@@ -48,6 +49,7 @@ export function MatchSpotlight({
   isGuest,
   canCreateMatch,
   onCreateMatch,
+  onLogin,
   onRegister,
 }: MatchSpotlightProps) {
   // Recomputed every render (the page re-renders every 30s), so a match flips
@@ -162,7 +164,7 @@ export function MatchSpotlight({
         Request a friendly
       </Button>
       {isGuest ? (
-        <Button onClick={onRegister} variant="outlined" size="large" sx={{ fontWeight: 800 }}>
+        <Button onClick={onLogin} variant="outlined" size="large" sx={{ fontWeight: 800 }}>
           Login
         </Button>
       ) : (
