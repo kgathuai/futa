@@ -2482,6 +2482,199 @@ app.post('/api/team', async (req, res) => {
   res.status(201).json({ team: updatedTeam })
 })
 
+// ─── Team invites: shareable link, join requests, member roles ───────────────
+
+const teamMemberRoleLabels: Record<string, string> = {
+  tm: 'TM',
+  coach: 'Coach',
+  captain: 'captain',
+  player: 'player',
+  fan: 'Fan',
+}
+
+const parseTeamMemberRole = (value?: string) => {
+  const key = normalizeRole(value ?? '')
+  return teamMemberRoleLabels[key] ?? ''
+}
+
+app.post('/api/team/invite', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+  if (!teamEditors.has(user.role.trim().toLowerCase())) {
+    res.status(403).json({ error: 'Only TM, Coach, captain, or an admin can invite players.' })
+    return
+  }
+  if (!user.team?.trim()) {
+    res.status(400).json({ error: 'Set up your team before inviting players.' })
+    return
+  }
+
+  const invite = await store.ensureTeamInviteToken(user.team)
+  if (!invite) {
+    res.status(404).json({ error: 'Team not found. Save your team profile first.' })
+    return
+  }
+
+  res.json({ token: invite.token, teamName: invite.teamName, path: `/team/join/${invite.token}` })
+})
+
+app.get('/api/teams/invite/:token', async (req, res) => {
+  const token = String(req.params.token ?? '').trim()
+  const team = await store.getTeamByInviteToken(token)
+  if (!team) {
+    res.status(404).json({ error: 'This team invite link is no longer valid.' })
+    return
+  }
+
+  res.json({
+    team: {
+      name: team.name,
+      manager: team.manager,
+      county: team.county,
+      homeGround: team.homeGround,
+      level: team.level,
+      bio: team.bio,
+      logoUrl: team.logoUrl ?? '',
+    },
+  })
+})
+
+app.post('/api/teams/invite/:token/join', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Log in or create an account to join this team.' })
+    return
+  }
+
+  const token = String(req.params.token ?? '').trim()
+  const requestedRole = (req.body as { role?: string }).role === 'fan' ? 'fan' : 'player'
+  const result = await store.createTeamJoinRequest(token, user.id, requestedRole)
+
+  if (result.status === 'not-found') {
+    res.status(404).json({ error: 'This team invite link is no longer valid.' })
+    return
+  }
+  if (result.status === 'unauthorized') {
+    res.status(401).json({ error: 'Log in or create an account to join this team.' })
+    return
+  }
+  if (result.status === 'member') {
+    res.status(409).json({ error: `You are already registered with ${result.teamName}.` })
+    return
+  }
+  if (result.status === 'pending') {
+    res.json({ status: 'pending', request: result.request, teamName: result.teamName })
+    return
+  }
+
+  res.status(201).json({ status: 'created', request: result.request, teamName: result.teamName })
+})
+
+app.get('/api/team/join-requests', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+    res.status(403).json({ error: 'Only a team manager can see join requests.' })
+    return
+  }
+
+  const requests = await store.getTeamJoinRequests(user.team)
+  res.json({ requests })
+})
+
+app.post('/api/team/join-requests/:requestId', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+    res.status(403).json({ error: 'Only a team manager can answer join requests.' })
+    return
+  }
+
+  const requestId = String(req.params.requestId ?? '').trim()
+  const body = req.body as { decision?: string; role?: string }
+  const decision = body.decision === 'decline' ? 'decline' : 'approve'
+  const roleLabel = parseTeamMemberRole(body.role) || parseTeamMemberRole('player')
+  if (!requestId) {
+    res.status(400).json({ error: 'Missing request id.' })
+    return
+  }
+
+  const result = await store.decideTeamJoinRequest(requestId, user.team, decision, roleLabel, user.id)
+  if (result.status === 'not-found') {
+    res.status(404).json({ error: 'That join request no longer exists.' })
+    return
+  }
+  if (result.status === 'forbidden') {
+    res.status(403).json({ error: 'That request belongs to another team.' })
+    return
+  }
+  if (result.status === 'already-handled') {
+    res.status(409).json({ error: 'That request was already answered.' })
+    return
+  }
+  if (result.status === 'account-missing') {
+    res.status(404).json({ error: 'That account no longer exists.' })
+    return
+  }
+
+  res.json(result)
+})
+
+app.get('/api/team/members', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+    res.status(403).json({ error: 'Only a team manager can see the member list.' })
+    return
+  }
+
+  const members = await store.getTeamMembers(user.team)
+  res.json({ members })
+})
+
+app.patch('/api/team/members/:accountId', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+    res.status(403).json({ error: 'Only a team manager can change roles.' })
+    return
+  }
+
+  const accountId = String(req.params.accountId ?? '').trim()
+  const roleLabel = parseTeamMemberRole((req.body as { role?: string }).role)
+  if (!accountId || !roleLabel) {
+    res.status(400).json({ error: 'Pick a valid role: TM, coach, captain, player or fan.' })
+    return
+  }
+
+  const result = await store.updateTeamMemberRole(user.team, accountId, roleLabel)
+  if (result.status === 'not-found') {
+    res.status(404).json({ error: 'That member is not part of your team.' })
+    return
+  }
+  if (result.status === 'last-manager') {
+    res.status(409).json({ error: 'A team needs at least one manager (TM, coach or captain).' })
+    return
+  }
+
+  res.json(result)
+})
+
 app.post('/api/results', async (req, res) => {
   const user = await getRequestUser(req.header('authorization'))
   if (!user) {

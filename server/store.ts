@@ -78,6 +78,31 @@ export interface FriendlyRequestRecord {
   respondedAt?: string | null
 }
 
+export interface TeamJoinRequestRecord {
+  id: string
+  teamName: string
+  accountId: string
+  accountName: string
+  accountEmail: string
+  requestedRole: string
+  status: 'pending' | 'approved' | 'declined'
+  createdAt: string
+  respondedAt?: string | null
+}
+
+interface TeamDoc {
+  _id: mongoose.Types.ObjectId
+  name: string
+  manager: string
+  county: string
+  homeGround: string
+  level: string
+  bio: string
+  logoUrl?: string
+  ownerAccountId?: mongoose.Types.ObjectId
+  inviteToken?: string
+}
+
 export interface NotificationRecord {
   id: string
   accountId: string
@@ -91,6 +116,8 @@ export interface NotificationRecord {
     | 'match-starting-soon'
     | 'match-starting'
     | 'match-result'
+    | 'team-join-request'
+    | 'team-join-decision'
   title: string
   message: string
   relatedFriendlyRequestId?: string
@@ -218,6 +245,8 @@ const teamSchema = new Schema(
     bio: { type: String, required: true },
     logoUrl: { type: String, required: false },
     ownerAccountId: { type: Schema.Types.ObjectId, required: false, ref: 'Account' },
+    // Stable share link for inviting players and fans to this team.
+    inviteToken: { type: String, required: false, unique: true, sparse: true },
   },
   { versionKey: false, timestamps: true },
 )
@@ -234,6 +263,25 @@ const playerSchema = new Schema(
   { versionKey: false },
 )
 playerSchema.index({ team: 1, name: 1 })
+
+// Someone asking to join a club from its share link. A team manager approves
+// the request and picks the role the account gets.
+const teamJoinRequestSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true },
+    teamName: { type: String, required: true },
+    accountId: { type: Schema.Types.ObjectId, required: true, ref: 'Account' },
+    accountName: { type: String, required: true },
+    accountEmail: { type: String, required: true },
+    requestedRole: { type: String, required: true, default: 'player' },
+    status: { type: String, required: true, default: 'pending' },
+    createdAt: { type: Date, required: true, default: Date.now },
+    respondedAt: { type: String, required: false },
+  },
+  { versionKey: false },
+)
+teamJoinRequestSchema.index({ teamName: 1, status: 1 })
+teamJoinRequestSchema.index({ accountId: 1, status: 1 })
 
 const auditLogSchema = new Schema(
   {
@@ -444,6 +492,8 @@ const FriendlyRequestModel = mongoose.models.FriendlyRequest || mongoose.model('
 const NotificationModel = mongoose.models.Notification || mongoose.model('Notification', notificationSchema)
 const AuthTokenModel = mongoose.models.AuthToken || mongoose.model('AuthToken', authTokenSchema)
 const PlayerModel = mongoose.models.Player || mongoose.model('Player', playerSchema)
+const TeamJoinRequestModel =
+  mongoose.models.TeamJoinRequest || mongoose.model('TeamJoinRequest', teamJoinRequestSchema)
 const FollowModel = mongoose.models.Follow || mongoose.model('Follow', followSchema)
 const RescheduleModel = mongoose.models.Reschedule || mongoose.model('Reschedule', rescheduleSchema)
 const AuditLogModel = mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema)
@@ -1501,6 +1551,223 @@ export const store = {
     }
 
     return resolvedTeam
+  },
+  /**
+   * Stable invite link for the caller's team. Created on first use so old teams
+   * pick one up without a migration.
+   */
+  ensureTeamInviteToken: async (teamName: string) => {
+    const name = teamName.trim()
+    if (!name) {
+      return null
+    }
+
+    const team = await TeamModel.findOne({ name: new RegExp(`^${escapeRegExp(name)}$`, 'i') }).lean<TeamDoc | null>()
+    if (!team) {
+      return null
+    }
+    if (team.inviteToken) {
+      return { token: team.inviteToken, teamName: team.name }
+    }
+
+    const token = makeInviteToken()
+    const updated = await TeamModel.findOneAndUpdate(
+      { _id: team._id },
+      { $set: { inviteToken: token } },
+      { returnDocument: 'after' },
+    ).lean<TeamDoc | null>()
+    return updated?.inviteToken ? { token: updated.inviteToken, teamName: updated.name } : null
+  },
+  getTeamByInviteToken: async (token: string) => {
+    const value = token.trim()
+    if (!value) {
+      return null
+    }
+    return TeamModel.findOne({ inviteToken: value }).lean<TeamDoc | null>()
+  },
+  createTeamJoinRequest: async (
+    token: string,
+    accountId: string,
+    requestedRole: 'player' | 'fan',
+  ) => {
+    const team = await store.getTeamByInviteToken(token)
+    if (!team) {
+      return { status: 'not-found' as const }
+    }
+
+    const account = await AccountModel.findById(accountId).lean<AccountDoc | null>()
+    if (!account) {
+      return { status: 'unauthorized' as const }
+    }
+
+    if ((account.team ?? '').trim().toLowerCase() === team.name.trim().toLowerCase()) {
+      return { status: 'member' as const, teamName: team.name }
+    }
+
+    const existing = await TeamJoinRequestModel.findOne({
+      teamName: team.name,
+      accountId,
+      status: 'pending',
+    }).lean<TeamJoinRequestRecord | null>()
+    if (existing) {
+      return { status: 'pending' as const, request: existing, teamName: team.name }
+    }
+
+    const request = await TeamJoinRequestModel.create({
+      id: makeEntityId(),
+      teamName: team.name,
+      accountId,
+      accountName: account.name,
+      accountEmail: account.email,
+      requestedRole,
+      status: 'pending',
+    })
+
+    const managers = await findTeamManagementAccounts(team.name)
+    for (const manager of managers) {
+      await createNotification({
+        accountId: manager._id.toString(),
+        type: 'team-join-request',
+        title: `${account.name} wants to join ${team.name}`,
+        message: `Hi ${manager.name?.trim() || 'there'}, ${account.name} asked to join ${team.name} as a ${requestedRole}. Open the members list to approve them and set a role.`,
+      })
+    }
+
+    return { status: 'created' as const, request: request.toObject(), teamName: team.name }
+  },
+  getTeamJoinRequests: async (teamName: string) => {
+    const name = teamName.trim()
+    if (!name) {
+      return []
+    }
+    return TeamJoinRequestModel.find({
+      teamName: new RegExp(`^${escapeRegExp(name)}$`, 'i'),
+      status: 'pending',
+    })
+      .sort({ createdAt: -1 })
+      .lean<TeamJoinRequestRecord[]>()
+  },
+  decideTeamJoinRequest: async (
+    requestId: string,
+    teamName: string,
+    decision: 'approve' | 'decline',
+    roleLabel: string,
+    actorId: string,
+  ) => {
+    const request = await TeamJoinRequestModel.findOne({ id: requestId }).lean<TeamJoinRequestRecord | null>()
+    if (!request) {
+      return { status: 'not-found' as const }
+    }
+    if (request.teamName.trim().toLowerCase() !== teamName.trim().toLowerCase()) {
+      return { status: 'forbidden' as const }
+    }
+    if (request.status !== 'pending') {
+      return { status: 'already-handled' as const }
+    }
+
+    const respondedAt = new Date().toISOString()
+    if (decision === 'decline') {
+      await TeamJoinRequestModel.updateOne({ id: requestId }, { $set: { status: 'declined', respondedAt } })
+      await createNotification({
+        accountId: request.accountId.toString(),
+        type: 'team-join-decision',
+        title: `Your request to join ${request.teamName} was declined`,
+        message: `${request.teamName} did not take up your request to join. You can ask a manager again from their invite link.`,
+      })
+      return { status: 'declined' as const }
+    }
+
+    const team = await TeamModel.findOne({ name: request.teamName }).lean<TeamDoc | null>()
+    const updated = await AccountModel.findByIdAndUpdate(
+      request.accountId,
+      {
+        $set: {
+          role: roleLabel,
+          team: request.teamName,
+          county: team?.county ?? '',
+          homeGround: team?.homeGround ?? '',
+        },
+      },
+      { returnDocument: 'after' },
+    ).lean<AccountDoc | null>()
+
+    if (!updated) {
+      return { status: 'account-missing' as const }
+    }
+
+    await TeamJoinRequestModel.updateOne({ id: requestId }, { $set: { status: 'approved', respondedAt } })
+    // One club per account — park any other pending requests.
+    await TeamJoinRequestModel.updateMany(
+      { accountId: request.accountId, status: 'pending', id: { $ne: requestId } },
+      { $set: { status: 'declined', respondedAt } },
+    )
+
+    await createNotification({
+      accountId: request.accountId.toString(),
+      type: 'team-join-decision',
+      title: `You joined ${request.teamName}`,
+      message: `Your request was approved by ${request.teamName}. You are now registered as ${roleLabel}.`,
+    })
+
+    void actorId
+    return { status: 'approved' as const, account: toPublicAccount(updated) }
+  },
+  getTeamMembers: async (teamName: string) => {
+    const name = teamName.trim()
+    if (!name) {
+      return []
+    }
+
+    const members = await AccountModel.find({
+      team: new RegExp(`^${escapeRegExp(name)}$`, 'i'),
+    })
+      .sort({ role: 1, name: 1 })
+      .lean<AccountDoc[]>()
+
+    return members.map((member) => ({
+      id: member._id.toString(),
+      name: member.name,
+      email: member.email,
+      role: member.role,
+      avatar: member.avatar ?? '',
+    }))
+  },
+  updateTeamMemberRole: async (teamName: string, accountId: string, roleLabel: string) => {
+    if (!mongoose.isValidObjectId(accountId)) {
+      return { status: 'not-found' as const }
+    }
+
+    const member = await AccountModel.findById(accountId).lean<AccountDoc | null>()
+    if (!member || (member.team ?? '').trim().toLowerCase() !== teamName.trim().toLowerCase()) {
+      return { status: 'not-found' as const }
+    }
+
+    // Never leave a club with no manager account.
+    if (isManagementRole(member.role) && !isManagementRole(roleLabel)) {
+      const managers = await findTeamManagementAccounts(teamName)
+      if (managers.length <= 1) {
+        return { status: 'last-manager' as const }
+      }
+    }
+
+    const updated = await AccountModel.findByIdAndUpdate(
+      accountId,
+      { $set: { role: roleLabel } },
+      { returnDocument: 'after' },
+    ).lean<AccountDoc | null>()
+
+    return updated
+      ? {
+          status: 'updated' as const,
+          member: {
+            id: updated._id.toString(),
+            name: updated.name,
+            email: updated.email,
+            role: updated.role,
+            avatar: updated.avatar ?? '',
+          },
+        }
+      : { status: 'not-found' as const }
   },
   findAccountByEmail: async (email: string) => {
     const account = await AccountModel.findOne({ email: email.toLowerCase() }).lean<AccountDoc | null>()

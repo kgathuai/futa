@@ -194,6 +194,8 @@ export interface NotificationItem {
     | 'match-starting-soon'
     | 'match-starting'
     | 'match-result'
+    | 'team-join-request'
+    | 'team-join-decision'
   title: string
   message: string
   relatedFriendlyRequestId?: string
@@ -262,4 +264,35 @@ export interface AdminAccount {
   sport: string
   email: string
   createdAt?: string | null
+}
+
+
+export interface TeamJoinRequest {
+  id: string
+  teamName: string
+  accountId: string
+  accountName: string
+  accountEmail: string
+  requestedRole: 'player' | 'fan'
+  status: 'pending' | 'approved' | 'declined'
+  createdAt: string
+  respondedAt?: string | null
+}
+
+export interface TeamMember {
+  id: string
+  name: string
+  email: string
+  role: string
+  avatar?: string
+}
+
+export interface TeamInviteInfo {
+  name: string
+  manager: string
+  county: string
+  homeGround: string
+  level: string
+  bio: string
+  logoUrl?: string
 }

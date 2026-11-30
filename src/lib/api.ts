@@ -1,4 +1,4 @@
-import type { AdminAccount, FriendlyRequest, MatchGoalInput, NotificationItem, Player, RefereeSummary, RescheduleRequest, ResultReport, TeamProfile, TournamentItem, TournamentPayment, TournamentStatus } from '../types'
+import type { AdminAccount, FriendlyRequest, MatchGoalInput, NotificationItem, Player, RefereeSummary, RescheduleRequest, ResultReport, TeamInviteInfo, TeamJoinRequest, TeamMember, TeamProfile, TournamentItem, TournamentPayment, TournamentStatus } from '../types'
 import type { TeamSummary } from '../types'
 import type { MatchAnnouncement } from '../types'
 
@@ -163,6 +163,39 @@ export const api = {
   getTournaments: () => request<TournamentItem[]>('/api/tournaments'),
   getTeam: (token: string | null = localStorage.getItem(AUTH_TOKEN_KEY)) =>
     request<TeamProfile | null>('/api/team', { token }),
+  ensureTeamInvite: (token: string) =>
+    request<{ token: string; teamName: string; path: string }>('/api/team/invite', {
+      method: 'POST',
+      token,
+    }),
+  getTeamInviteInfo: (inviteToken: string) =>
+    request<{ team: TeamInviteInfo }>(`/api/teams/invite/${inviteToken}`),
+  joinTeamWithInvite: (inviteToken: string, role: 'player' | 'fan', token: string) =>
+    request<{ status: string; teamName?: string; request?: TeamJoinRequest }>(
+      `/api/teams/invite/${inviteToken}/join`,
+      { method: 'POST', body: { role }, token },
+    ),
+  getTeamJoinRequests: (token: string) =>
+    request<{ requests: TeamJoinRequest[] }>('/api/team/join-requests', { token }),
+  respondToTeamJoinRequest: (
+    requestId: string,
+    decision: 'approve' | 'decline',
+    role: string,
+    token: string,
+  ) =>
+    request<{ status: string }>(`/api/team/join-requests/${requestId}`, {
+      method: 'POST',
+      body: { decision, role },
+      token,
+    }),
+  getTeamMembers: (token: string) =>
+    request<{ members: TeamMember[] }>('/api/team/members', { token }),
+  updateTeamMemberRole: (accountId: string, role: string, token: string) =>
+    request<{ member: TeamMember }>(`/api/team/members/${accountId}`, {
+      method: 'PATCH',
+      body: { role },
+      token,
+    }),
   getTeams: (sport?: string) =>
     request<{ teams: TeamSummary[] }>(`/api/teams${sport ? `?sport=${encodeURIComponent(sport)}` : ''}`),
   getGrounds: () => request<{ grounds: string[] }>('/api/grounds'),

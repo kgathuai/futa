@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Alert, Autocomplete, Avatar, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
@@ -23,6 +24,7 @@ import { getMatchRuntimeStatus, getMatchStatusLabel } from '../lib/matchStatus'
 import { useMatchClock } from '../lib/useMatchClock'
 import { RowSkeleton } from '../components/LoadingSkeleton'
 import { LiveMatchBanner } from '../components/LiveMatchBanner'
+import { TeamMembersDialog } from '../components/TeamMembersDialog'
 import { KENYAN_PHONE_HINT, validateTeamContact } from '../lib/phone'
 import { KENYA_COUNTIES } from '../lib/kenyaCounties'
 import { isIndividualSport } from '../lib/sports'
@@ -80,6 +82,7 @@ export function TeamDashboardPage() {
   const [showSignedIn, setShowSignedIn] = useState(true)
   useAutoHide(loggedInUser ?? '', () => setShowSignedIn(false))
   const [openCreateForm, setOpenCreateForm] = useState<CreateFormKey | null>(null)
+  const [membersOpen, setMembersOpen] = useState(false)
 
   const [awayTeam, setAwayTeam] = useState('')
   const [intraSquad, setIntraSquad] = useState(false)
@@ -425,11 +428,16 @@ export function TeamDashboardPage() {
   }, [bookingTotalPages])
 
   useEffect(() => {
-    const requested = new URLSearchParams(location.search).get('create')
+    const params = new URLSearchParams(location.search)
+    const requested = params.get('create')
     const allowed = ['match', 'friendly', 'team', 'result', 'tournament', 'manage'] as const
     if (requested && (allowed as readonly string[]).includes(requested)) {
       setOpenCreateForm(requested as (typeof allowed)[number])
       window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+    // Team-join notifications land straight on the members list.
+    if (params.get('members') === '1') {
+      setMembersOpen(true)
     }
   }, [location.search])
 
@@ -1557,6 +1565,12 @@ export function TeamDashboardPage() {
         </Alert>
       )}
 
+      <TeamMembersDialog
+        open={membersOpen}
+        onClose={() => setMembersOpen(false)}
+        teamName={loggedInTeam ?? ''}
+      />
+
       {globalError && (
         <Alert severity="error" onClose={() => setGlobalError('')}>
           {globalError}
@@ -2590,6 +2604,15 @@ export function TeamDashboardPage() {
               sx={{ textTransform: 'none', borderColor: 'rgba(159,176,201,0.2)', color: '#d7deef', bgcolor: 'background.paper' }}
             >
               Export
+            </Button>
+            <Button
+              size="small"
+              variant="contained"
+              startIcon={<GroupsOutlinedIcon sx={{ fontSize: '0.95rem' }} />}
+              onClick={() => setMembersOpen(true)}
+              sx={{ textTransform: 'none', fontWeight: 800 }}
+            >
+              Members
             </Button>
           </Stack>
         </Stack>

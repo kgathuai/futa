@@ -12,6 +12,7 @@ import { ResultsPage } from './pages/ResultsPage'
 import { PlayerPage } from './pages/PlayerPage'
 import { TeamPage } from './pages/TeamPage'
 import { TeamDashboardPage } from './pages/TeamDashboardPage'
+import { TeamJoinPage } from './pages/TeamJoinPage'
 import { TournamentsPage } from './pages/TournamentsPage'
 
 function App() {
@@ -24,6 +25,7 @@ function App() {
         <Route path="/friendlies" element={<FriendliesPage />} />
         <Route path="/friendlies/invite/:token" element={<FriendlyInvitePage />} />
         <Route path="/team-dashboard" element={<TeamDashboardPage />} />
+        <Route path="/team/join/:token" element={<TeamJoinPage />} />
         <Route path="/results" element={<ResultsPage />} />
         <Route path="/chat" element={<ChatPage />} />
         <Route path="/team" element={<TeamPage />} />

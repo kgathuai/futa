@@ -904,6 +904,8 @@ export function Layout() {
           ? `/tournaments?tournament=${notification.relatedTournamentId}`
           : notification.type === 'friendly-request'
           ? '/friendlies'
+          : notification.type === 'team-join-request' || notification.type === 'team-join-decision'
+          ? '/team-dashboard?members=1'
           : notification.type === 'match-score-reminder' ||
               notification.type === 'friendly-accepted' ||
               notification.type === 'referee-booking'
