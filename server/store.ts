@@ -672,6 +672,23 @@ const buildKickoffIso = (date: string, time: string) => {
   return kickoff.toISOString()
 }
 
+// Friendly notifications should read like an invitation, not a database row.
+const formatFriendlySlot = (date: string, time: string) => {
+  const parsed = new Date(`${date.trim()}T${(time.trim() || '00:00').slice(0, 5)}`)
+  if (Number.isNaN(parsed.getTime())) {
+    return `${date} at ${time}`
+  }
+
+  return parsed.toLocaleString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  })
+}
+
 const makeInviteToken = () => crypto.randomBytes(24).toString('base64url')
 
 const BOOKING_WINDOW_MS = 2 * 60 * 60 * 1000
@@ -2844,14 +2861,22 @@ export const store = {
         opponentType === 'player'
           ? await AccountModel.find({ _id: recipientAccountId }).lean<AccountDoc[]>()
           : await findTeamManagementAccounts(recipientTeamName)
-      const senderLabel = senderAccount.name?.trim() || senderAccount.team?.trim() || 'A Kambumbu player'
+      const senderLabel = senderAccount.name?.trim() || senderTeam || 'A Kambumbu player'
+      const sportName = payload.sport?.trim() || 'Football'
+      const raceSuffix = payload.raceTo ? ` (race to ${payload.raceTo})` : ''
+      const slotLabel = formatFriendlySlot(payload.preferredDate, payload.preferredTime)
       const venueSuffix = payload.location?.trim() ? ` at ${payload.location.trim()}` : ''
       for (const recipient of recipients) {
+        const recipientName = recipient.name?.trim() || recipientTeamName
+        const message =
+          opponentType === 'player'
+            ? `Hi ${recipientName}, ${senderLabel} has challenged you to a ${sportName} match${raceSuffix} on ${slotLabel}${venueSuffix}.`
+            : `Hi ${recipientName}, ${requesterLabel} has challenged ${recipientTeamName} to a ${sportName} friendly${raceSuffix} on ${slotLabel}${venueSuffix}.`
         await createNotification({
           accountId: recipient._id.toString(),
           type: 'friendly-request',
-          title: 'New friendly match request',
-          message: `Hi ${recipient.name?.trim() || recipientTeamName}, you have a new friendly request from ${senderLabel} for ${payload.preferredDate} at ${payload.preferredTime}${venueSuffix}.`,
+          title: opponentType === 'player' ? `New ${sportName} challenge` : `New ${sportName} friendly request`,
+          message,
           relatedFriendlyRequestId: request.id,
         })
       }
