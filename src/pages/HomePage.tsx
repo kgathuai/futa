@@ -7,7 +7,7 @@ import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import { useAppData } from '../context/AppContext'
 import type { MatchAnnouncement } from '../types'
 import { api } from '../lib/api'
-import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { MatchEngagementPanel } from '../components/MatchEngagementPanel'
 import { LiveMatchBanner } from '../components/LiveMatchBanner'
 import { useAutoHide } from '../lib/useAutoHide'
@@ -41,6 +41,7 @@ const statuses = ['All', 'Scheduled', 'Playing', 'Played']
 
 export function HomePage() {
   useMatchClock()
+  const navigate = useNavigate()
   const { matches, isLoading, updateMatch, removeMatch } = useAppData()
   const { loggedInTeam, loggedInAccountId, loggedInUser, loggedInRole, loggedInSports } = useOutletContext<AuthOutletContext>()
   const canModerateMatches = ['admin', 'superadmin'].includes((loggedInRole ?? '').trim().toLowerCase())
@@ -72,6 +73,10 @@ export function HomePage() {
   // Open the account drawer straight on the right tab.
   const openAuthPanel = (view: 'login' | 'register') => {
     window.dispatchEvent(new CustomEvent('kambumbu:open-auth', { detail: { view } }))
+  }
+  // Team registration lives in the dashboard; guests are prompted to sign in there.
+  const openTeamRegistration = () => {
+    navigate('/team-dashboard?create=team')
   }
   const canCreateHere =
     Boolean(loggedInUser) &&
@@ -411,7 +416,7 @@ export function HomePage() {
         canCreateMatch={canCreateHere}
         onCreateMatch={() => setShowAnnounceForm(true)}
         onLogin={() => openAuthPanel('login')}
-        onRegister={() => openAuthPanel('register')}
+        onRegister={openTeamRegistration}
       />
 
       <Box>

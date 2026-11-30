@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Alert, Autocomplete, Avatar, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material'
-import { Link, Navigate, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useOutletContext } from 'react-router-dom'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
@@ -434,7 +434,46 @@ export function TeamDashboardPage() {
   }, [location.search])
 
   if (!canAccessDashboard) {
-    return <Navigate to="/" replace />
+    const openAuth = (view: 'login' | 'register') => {
+      window.dispatchEvent(new CustomEvent('kambumbu:open-auth', { detail: { view, role: 'TM' } }))
+    }
+
+    return (
+      <Card variant="outlined" sx={{ maxWidth: 680, mx: 'auto', mt: { xs: 1, md: 3 }, borderRadius: 2.4 }}>
+        <CardContent sx={{ p: { xs: 2.4, md: 3.2 } }}>
+          <Typography sx={{ fontSize: '0.56rem', letterSpacing: '0.16em', fontWeight: 800, color: 'primary.main' }}>
+            TEAM REGISTRATION
+          </Typography>
+          <Typography sx={{ mt: 0.6, fontSize: { xs: '1.35rem', md: '1.7rem' }, fontWeight: 800, lineHeight: 1.15 }}>
+            Register your team
+          </Typography>
+          <Typography sx={{ mt: 1, color: 'text.secondary', fontSize: '0.92rem', lineHeight: 1.6 }}>
+            {loggedInUser
+              ? 'Only a captain, TM or coach can register a club. If you run this team, update your role from your account, or ask your manager to add you.'
+              : 'Create a team-manager account (TM, coach or captain) and you will land straight back on the team registration form.'}
+          </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} sx={{ mt: 2.2 }}>
+            {loggedInUser ? (
+              <Button component={Link} to="/team" variant="contained" sx={{ fontWeight: 800 }}>
+                Browse teams
+              </Button>
+            ) : (
+              <>
+                <Button variant="contained" onClick={() => openAuth('register')} sx={{ fontWeight: 800 }}>
+                  Create manager account
+                </Button>
+                <Button variant="outlined" onClick={() => openAuth('login')} sx={{ fontWeight: 800 }}>
+                  Log in
+                </Button>
+              </>
+            )}
+            <Button component={Link} to="/" variant="text" sx={{ fontWeight: 700 }}>
+              Back home
+            </Button>
+          </Stack>
+        </CardContent>
+      </Card>
+    )
   }
 
   const handleCreateMatch = async (event: FormEvent<HTMLFormElement>) => {

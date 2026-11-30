@@ -161,11 +161,15 @@ export function Layout() {
   const [isResendingVerification, setIsResendingVerification] = useState(false)
   const refereeNoticeShown = useRef(false)
 
-  // Join links can open the auth drawer straight on the register form.
+  // Join links can open the auth drawer straight on the register form; team
+  // registration can also preselect the team-manager role.
   useEffect(() => {
     const openAuth = (event: Event) => {
-      const detail = (event as CustomEvent<{ view?: 'login' | 'register' }>).detail
+      const detail = (event as CustomEvent<{ view?: 'login' | 'register'; role?: string }>).detail
       setAuthView(detail?.view === 'register' ? 'register' : 'login')
+      if (detail?.view === 'register' && detail.role) {
+        setRegisterRole(detail.role)
+      }
       setIsAuthOpen(true)
     }
     window.addEventListener('kambumbu:open-auth', openAuth)
