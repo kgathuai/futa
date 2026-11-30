@@ -22,6 +22,7 @@ import { getTournamentStatus } from '../lib/tournamentStatus'
 import { getMatchRuntimeStatus, getMatchStatusLabel } from '../lib/matchStatus'
 import { useMatchClock } from '../lib/useMatchClock'
 import { RowSkeleton } from '../components/LoadingSkeleton'
+import { LiveMatchBanner } from '../components/LiveMatchBanner'
 import { KENYAN_PHONE_HINT, validateTeamContact } from '../lib/phone'
 import { KENYA_COUNTIES } from '../lib/kenyaCounties'
 import { isIndividualSport } from '../lib/sports'
@@ -1078,6 +1079,9 @@ export function TeamDashboardPage() {
           overflow: 'hidden',
         }}
       >
+        {runtimeStatus === 'playing' && match.status !== 'postponed' && (
+          <LiveMatchBanner label={`${match.homeTeam} vs ${match.awayTeam} is live now`} />
+        )}
         <CardContent sx={{ p: 2 }}>
           <Stack spacing={1.5}>
             {/* Match Header: Teams and Score */}

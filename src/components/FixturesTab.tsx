@@ -11,6 +11,7 @@ import SportsSoccerIcon from '@mui/icons-material/SportsSoccer'
 import type { MatchAnnouncement, TournamentItem } from '../types'
 import { api } from '../lib/api'
 import { getMatchRuntimeStatus, getMatchStatusLabel } from '../lib/matchStatus'
+import { LiveMatchBanner } from './LiveMatchBanner'
 import { LoadingBar } from './LoadingBar'
 import { RowSkeleton } from './LoadingSkeleton'
 import { useMatchClock } from '../lib/useMatchClock'
@@ -268,15 +269,26 @@ export function FixturesTab({
                     <Box
                       key={fixture.id}
                       sx={{
-                        px: { xs: 1.5, sm: 2 },
-                        py: 1.3,
-                        display: 'grid',
-                        gridTemplateColumns: '1fr auto 1fr',
-                        gap: { xs: 0.8, sm: 1.5 },
-                        alignItems: 'center',
                         bgcolor: hasScore ? 'rgba(46,213,152,0.03)' : 'rgba(17,19,31,0.85)',
+                        overflow: 'hidden',
                       }}
                     >
+                      {runtimeStatus === 'playing' && fixture.status !== 'postponed' && (
+                        <LiveMatchBanner
+                          label={`${fixture.homeTeam} vs ${fixture.awayTeam} is live now`}
+                          rounded={false}
+                        />
+                      )}
+                      <Box
+                        sx={{
+                          px: { xs: 1.5, sm: 2 },
+                          py: 1.3,
+                          display: 'grid',
+                          gridTemplateColumns: '1fr auto 1fr',
+                          gap: { xs: 0.8, sm: 1.5 },
+                          alignItems: 'center',
+                        }}
+                      >
                       {/* Home team */}
                       <TeamBlock
                         name={fixture.homeTeam}
@@ -317,6 +329,7 @@ export function FixturesTab({
                         logo={teamLogosByName[fixture.awayTeam]}
                         align="right"
                       />
+                      </Box>
                     </Box>
                   )
                 })}

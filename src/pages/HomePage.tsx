@@ -9,6 +9,7 @@ import type { MatchAnnouncement } from '../types'
 import { api } from '../lib/api'
 import { Link, useOutletContext, useSearchParams } from 'react-router-dom'
 import { MatchEngagementPanel } from '../components/MatchEngagementPanel'
+import { LiveMatchBanner } from '../components/LiveMatchBanner'
 import { useAutoHide } from '../lib/useAutoHide'
 import { getMatchRuntimeStatus, getMatchStatusLabel, hasRecordedScore } from '../lib/matchStatus'
 import { useMatchClock } from '../lib/useMatchClock'
@@ -702,9 +703,13 @@ export function HomePage() {
                 borderRadius: 2.3,
                 cursor: canEditMatch(match) ? 'pointer' : 'default',
                 transition: 'border-color 120ms ease',
+                overflow: 'hidden',
                 '&:hover': canEditMatch(match) ? { borderColor: 'rgba(76,227,163,0.5)' } : undefined,
               }}
             >
+              {runtimeStatus === 'playing' && match.status !== 'postponed' && (
+                <LiveMatchBanner label={`${match.homeTeam} vs ${match.awayTeam} is live now`} />
+              )}
               <CardContent sx={{ p: 2.3, '&:last-child': { pb: 2.3 } }}>
                 <Stack direction="row" sx={{ mb: 1.5, justifyContent: 'space-between', alignItems: 'center' }}>
                   <Typography
