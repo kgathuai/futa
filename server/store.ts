@@ -52,6 +52,8 @@ export interface FriendlyRequestRecord {
   requesterTeam: string
   recipientAccountId?: string
   recipientTeam: string
+  /** 'player' for individual challenges, 'team' for club-to-club friendlies. */
+  opponentType?: 'team' | 'player'
   inviteToken?: string
   contact: string
   preferredDate: string
@@ -731,14 +733,55 @@ const findBookingConflict = async ({
   return null
 }
 
-const findTeamOwnerAccountId = async (teamName: string) => {
-  const team = await TeamModel.findOne({ name: teamName.trim() }).lean<{ ownerAccountId?: mongoose.Types.ObjectId } | null>()
-  if (team?.ownerAccountId) {
-    return team.ownerAccountId.toString()
+// Friendly requests for teams may only be received by a team's management, so
+// "captain", "TM" or "coach" of the invited club.
+const managementRoles = ['tm', 'coach', 'captain', 'admin', 'superadmin']
+
+const isManagementRole = (role?: string) => managementRoles.includes((role ?? '').trim().toLowerCase())
+
+const findTeamManagementAccounts = async (teamName: string) => {
+  const name = teamName.trim()
+  if (!name) {
+    return []
   }
 
-  const account = await AccountModel.findOne({ team: teamName.trim() }).lean<AccountDoc | null>()
-  return account ? account._id.toString() : null
+  return AccountModel.find({
+    team: new RegExp(`^${escapeRegExp(name)}$`, 'i'),
+    role: { $in: managementRoles.map((role) => new RegExp(`^${role}$`, 'i')) },
+  }).lean<AccountDoc[]>()
+}
+
+const findTeamManagementAccountId = async (teamName: string) => {
+  const accounts = await findTeamManagementAccounts(teamName)
+  if (accounts.length === 0) {
+    return null
+  }
+
+  // Prefer the account that registered the club, then any manager.
+  const team = await TeamModel.findOne({ name: teamName.trim() }).lean<{ ownerAccountId?: mongoose.Types.ObjectId } | null>()
+  const ownerId = team?.ownerAccountId?.toString()
+  const owner = ownerId ? accounts.find((account) => account._id.toString() === ownerId) : undefined
+  return (owner ?? accounts[0])._id.toString()
+}
+
+/**
+ * A request can be answered by the account it was addressed to, or — for club
+ * requests — by any captain, TM or coach of the invited club.
+ */
+const canRespondToFriendlyRequest = async (request: FriendlyRequestRecord, accountId: string) => {
+  if (request.recipientAccountId?.toString() === accountId) {
+    return true
+  }
+  if ((request.opponentType ?? 'team') === 'player') {
+    return false
+  }
+
+  const account = await AccountModel.findById(accountId).lean<AccountDoc | null>()
+  if (!account || !isManagementRole(account.role)) {
+    return false
+  }
+
+  return (account.team ?? '').trim().toLowerCase() === request.recipientTeam.trim().toLowerCase()
 }
 
 const createNotification = async (payload: {
@@ -2693,17 +2736,32 @@ export const store = {
     }
 
     const recipientTeamName = payload.teamName.trim()
-    // Pool-style individual opponent: resolve the player's account by name so
-    // the request never lands on a club owner with the same name. Unregistered
-    // opponents get a shareable invite link instead of an error.
+    const opponentType = payload.opponentType === 'player' ? 'player' : 'team'
+    // Individual sport: resolve the opponent player's account by name so the
+    // request never lands on a club owner with the same name. Unregistered
+    // players get a shareable invite link instead of an error.
+    // Team request: it must reach a captain, TM or coach of the invited club.
     const recipientAccountId =
-      payload.opponentType === 'player'
+      opponentType === 'player'
         ? await store.getAccountIdByName(recipientTeamName)
-        : await findTeamOwnerAccountId(recipientTeamName)
+        : await findTeamManagementAccountId(recipientTeamName)
+    if (opponentType === 'team' && !recipientAccountId) {
+      throw new Error(
+        `${recipientTeamName} has no captain, TM or coach account yet, so the request cannot reach them.`,
+      )
+    }
     if (recipientAccountId && recipientAccountId === senderAccount._id.toString()) {
       throw new Error('You cannot send a friendly request to yourself — pick your opponent.')
     }
     const inviteToken = recipientAccountId ? undefined : makeInviteToken()
+
+    // Individual challenges are billed as player vs player, so the requester is
+    // the player themselves; club requests keep the club name.
+    const senderTeam = (senderAccount.team ?? '').trim()
+    const requesterLabel =
+      opponentType === 'player'
+        ? senderAccount.name.trim() || senderTeam || 'Kambumbu player'
+        : senderTeam || senderAccount.name.trim()
 
     // One request per pair per slot, and nobody can be double booked.
     const friendlyDate = payload.preferredDate.trim()
@@ -2719,7 +2777,7 @@ export const store = {
     }
 
     const bookingConflict = await findBookingConflict({
-      teamNames: [senderAccount.team ?? '', recipientTeamName],
+      teamNames: [requesterLabel, recipientTeamName],
       kickoffIso: buildKickoffIso(friendlyDate, friendlyTime),
     })
     if (bookingConflict) {
@@ -2738,9 +2796,10 @@ export const store = {
       id: makeEntityId(),
       requesterAccountId: senderAccount._id,
       requesterName: senderAccount.name,
-      requesterTeam: senderAccount.team,
+      requesterTeam: requesterLabel,
       recipientAccountId,
       recipientTeam: recipientTeamName,
+      opponentType,
       inviteToken,
       contact: payload.contact,
       preferredDate: payload.preferredDate,
@@ -2760,7 +2819,7 @@ export const store = {
         accountId: refereeAccount._id.toString(),
         type: 'referee-booking',
         title: 'You have been booked as referee',
-        message: `${senderAccount.name} booked you for ${senderAccount.team} vs ${recipientTeamName} on ${payload.preferredDate} at ${payload.preferredTime}.`,
+        message: `${senderAccount.name} booked you for ${requesterLabel} vs ${recipientTeamName} on ${payload.preferredDate} at ${payload.preferredTime}.`,
         relatedFriendlyRequestId: request.id,
       })
     }
@@ -2772,25 +2831,30 @@ export const store = {
           accountId: referee.id,
           type: 'friendly-request',
           title: 'Referee wanted',
-          message: `${senderAccount.team} vs ${recipientTeamName} on ${payload.preferredDate} at ${payload.preferredTime} needs a referee.`,
+          message: `${requesterLabel} vs ${recipientTeamName} on ${payload.preferredDate} at ${payload.preferredTime} needs a referee.`,
           relatedFriendlyRequestId: request.id,
         })
       }
     }
 
     if (recipientAccountId) {
-      // Address the receiving account directly — this notification is for them.
-      const recipientAccount = await AccountModel.findById(recipientAccountId).lean<AccountDoc | null>()
-      const recipientLabel = recipientAccount?.name?.trim() || recipientTeamName
+      // Club requests notify the whole management of the invited team so any
+      // captain, TM or coach can respond; player challenges go to the player.
+      const recipients =
+        opponentType === 'player'
+          ? await AccountModel.find({ _id: recipientAccountId }).lean<AccountDoc[]>()
+          : await findTeamManagementAccounts(recipientTeamName)
       const senderLabel = senderAccount.name?.trim() || senderAccount.team?.trim() || 'A Kambumbu player'
       const venueSuffix = payload.location?.trim() ? ` at ${payload.location.trim()}` : ''
-      await createNotification({
-        accountId: recipientAccountId,
-        type: 'friendly-request',
-        title: 'New friendly match request',
-        message: `Hi ${recipientLabel}, you have a new friendly request from ${senderLabel} for ${payload.preferredDate} at ${payload.preferredTime}${venueSuffix}.`,
-        relatedFriendlyRequestId: request.id,
-      })
+      for (const recipient of recipients) {
+        await createNotification({
+          accountId: recipient._id.toString(),
+          type: 'friendly-request',
+          title: 'New friendly match request',
+          message: `Hi ${recipient.name?.trim() || recipientTeamName}, you have a new friendly request from ${senderLabel} for ${payload.preferredDate} at ${payload.preferredTime}${venueSuffix}.`,
+          relatedFriendlyRequestId: request.id,
+        })
+      }
     }
 
     return request.toObject()
@@ -2907,7 +2971,7 @@ export const store = {
   },
   acceptFriendlyRequest: async (requestId: string, ownerAccountId: string) => {
     const request = await FriendlyRequestModel.findOne({ id: requestId }).lean<FriendlyRequestRecord | null>()
-    if (!request || !request.recipientAccountId || request.recipientAccountId.toString() !== ownerAccountId) {
+    if (!request || !(await canRespondToFriendlyRequest(request, ownerAccountId))) {
       return null
     }
 
@@ -2923,7 +2987,7 @@ export const store = {
     }
 
     const updatedRequest = await FriendlyRequestModel.findOneAndUpdate(
-      { id: requestId, recipientAccountId: ownerAccountId, status: 'pending' },
+      { id: requestId, status: 'pending' },
       {
         status: 'accepted',
         respondedAt: new Date().toISOString(),
@@ -2973,7 +3037,15 @@ export const store = {
       return { status: 'self' as const }
     }
 
-    const claimantTeam = account.team?.trim() || account.name.trim()
+    // Team invites are club business: only a captain, TM or coach may accept.
+    if ((invite.opponentType ?? 'team') === 'team' && (!isManagementRole(account.role) || !account.team?.trim())) {
+      return { status: 'forbidden' as const }
+    }
+
+    const claimantTeam =
+      invite.opponentType === 'player'
+        ? account.name.trim()
+        : account.team?.trim() || account.name.trim()
     const bookingConflict = await findBookingConflict({
       teamNames: [invite.requesterTeam, claimantTeam],
       kickoffIso: buildKickoffIso(invite.preferredDate, invite.preferredTime),
@@ -3017,8 +3089,13 @@ export const store = {
     return { status: 'ok' as const, request: updated, match: match.toObject() }
   },
   declineFriendlyRequest: async (requestId: string, ownerAccountId: string) => {
+    const request = await FriendlyRequestModel.findOne({ id: requestId }).lean<FriendlyRequestRecord | null>()
+    if (!request || !(await canRespondToFriendlyRequest(request, ownerAccountId))) {
+      return null
+    }
+
     const updatedRequest = await FriendlyRequestModel.findOneAndUpdate(
-      { id: requestId, recipientAccountId: ownerAccountId, status: 'pending' },
+      { id: requestId, status: 'pending' },
       {
         status: 'declined',
         respondedAt: new Date().toISOString(),
@@ -3054,12 +3131,21 @@ export const store = {
       return store.declineFriendlyRequest(requestId, accountId)
     }
 
-    // Re-open a request: only a participant may reset it back to pending.
+    // Re-open a request: the sender, or anyone who could have answered it,
+    // may reset it back to pending.
+    const request = await FriendlyRequestModel.findOne({ id: requestId }).lean<FriendlyRequestRecord | null>()
+    if (!request) {
+      return null
+    }
+    const isParticipant =
+      request.requesterAccountId.toString() === accountId ||
+      (await canRespondToFriendlyRequest(request, accountId))
+    if (!isParticipant) {
+      return null
+    }
+
     return FriendlyRequestModel.findOneAndUpdate(
-      {
-        id: requestId,
-        $or: [{ requesterAccountId: accountId }, { recipientAccountId: accountId }],
-      },
+      { id: requestId },
       { status: 'pending', respondedAt: null },
       { returnDocument: 'after' },
     ).lean<FriendlyRequestRecord | null>()

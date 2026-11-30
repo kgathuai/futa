@@ -52,6 +52,7 @@ import { BannerStudioDialog } from './BannerStudioDialog'
 import type { ToastMessage } from './TopToast'
 import { KENYA_COUNTIES } from '../lib/kenyaCounties'
 import { SPORTS, isIndividualSport } from '../lib/sports'
+import { isManagementRole } from '../lib/roles'
 import { useI18n } from '../lib/i18n'
 import { useColorMode } from '../theme/ColorModeProvider'
 import type { TranslationKey } from '../lib/i18n'
@@ -2319,7 +2320,14 @@ export function Layout() {
                       (friendly) => friendly.id === notification.relatedFriendlyRequestId,
                     )
                     // If the request isn't in the loaded list yet, keep the legacy buttons.
-                    const isRecipient = related ? related.recipientAccountId === loggedInAccountId : true
+                    const isRecipient = related
+                      ? related.recipientAccountId === loggedInAccountId ||
+                        // Any captain, TM or coach of the invited club can answer.
+                        (related.opponentType !== 'player' &&
+                          isManagementRole(loggedInRole) &&
+                          Boolean(myTeamName) &&
+                          related.recipientTeam === myTeamName)
+                      : true
                     const status =
                       friendlyResponses[notification.relatedFriendlyRequestId] ?? related?.status
                     if (!isRecipient) {

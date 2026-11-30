@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Autocomplete, Avatar, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Menu, MenuItem, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Autocomplete, Avatar, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Menu, MenuItem, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from '@mui/material'
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import EventIcon from '@mui/icons-material/Event'
@@ -18,6 +18,7 @@ import type { FriendlyRequest, MatchAnnouncement } from '../types'
 import { KENYAN_PHONE_HINT, validateTeamContact } from '../lib/phone'
 import { DEFAULT_RACE_TO, RACE_TO_HINT, isRaceSport, isValidRaceTo } from '../lib/matchFormat'
 import { isIndividualSport } from '../lib/sports'
+import { isManagementRole } from '../lib/roles'
 
 interface AuthOutletContext {
   loggedInUser: string | null
@@ -41,6 +42,8 @@ export function FriendliesPage() {
   const [intraSquad, setIntraSquad] = useState(false)
   const [onlyMySports, setOnlyMySports] = useState(false)
   const [friendlySport, setFriendlySport] = useState('Football')
+  // Individual sports can be played player-vs-player or club-vs-club.
+  const [individualMatchType, setIndividualMatchType] = useState<'player' | 'team'>('player')
   const [intraDuration, setIntraDuration] = useState(90)
   const [raceTo, setRaceTo] = useState(DEFAULT_RACE_TO)
   const [poolPlayers, setPoolPlayers] = useState<string[]>([])
@@ -224,16 +227,34 @@ export function FriendliesPage() {
 
   const mySports = loggedInSports ?? []
   const isIndividualFriendly = isIndividualSport(friendlySport)
+  const challengesPlayer = isIndividualFriendly && individualMatchType === 'player'
   const matchesMySports = (sport?: string) =>
     !onlyMySports || mySports.length === 0 || (sport ? mySports.includes(sport) : true)
 
+  const managesRecipientTeam = isManagementRole(loggedInRole)
   const visibleFriendlies = (loggedInAccountId
     ? friendlies.filter(
       (friendly) =>
-        friendly.requesterAccountId === loggedInAccountId || friendly.recipientAccountId === loggedInAccountId,
+        friendly.requesterAccountId === loggedInAccountId ||
+        friendly.recipientAccountId === loggedInAccountId ||
+        // Club requests are visible to every manager of the invited club.
+        (friendly.opponentType !== 'player' &&
+          managesRecipientTeam &&
+          Boolean(loggedInTeam) &&
+          friendly.recipientTeam === loggedInTeam),
     )
     : friendlies.filter((friendly) => friendly.status === 'pending')
   ).filter((friendly) => matchesMySports(friendly.sport))
+
+  // Club requests can be answered by any captain, TM or coach of the invited
+  // team; player challenges only by the player they were sent to.
+  const canRespondToFriendly = (friendly: FriendlyRequest) =>
+    friendly.status === 'pending' &&
+    (friendly.recipientAccountId === loggedInAccountId ||
+      (friendly.opponentType !== 'player' &&
+        managesRecipientTeam &&
+        Boolean(loggedInTeam) &&
+        friendly.recipientTeam === loggedInTeam))
 
   const filteredFriendlies = useMemo(() => {
     if (statusFilter === 'all') {
@@ -313,9 +334,9 @@ export function FriendliesPage() {
                   return
                 }
 
-                if (!isManagement && !isIndividualSport(friendlySport)) {
+                if (!isManagement && !challengesPlayer) {
                   setRequestMessage(
-                    'Only a TM, Coach, captain or admin can request team-sport friendlies. Pick an individual sport (pool, tennis, darts…) or use a manager account.',
+                    'Only a captain, TM or coach can send a team friendly request. For individual sports, switch to “Player vs player” or use a manager account.',
                   )
                   return
                 }
@@ -374,8 +395,8 @@ export function FriendliesPage() {
                   return
                 }
 
-                if (isIndividualFriendly && !teamName.trim()) {
-                  setRequestMessage('Enter the name of the pool player you want to challenge.')
+                if (challengesPlayer && !teamName.trim()) {
+                  setRequestMessage(`Enter the name of the ${friendlySport} player you want to challenge.`)
                   return
                 }
 
@@ -395,7 +416,7 @@ export function FriendliesPage() {
                     note: note.trim() || (isIndividualFriendly ? `${friendlySport} challenge` : note),
                     sport: friendlySport,
                     raceTo: isRaceSport(friendlySport) ? raceTo : undefined,
-                    opponentType: isIndividualFriendly ? 'player' : undefined,
+                    opponentType: challengesPlayer ? 'player' : undefined,
                     referee: referee.trim() || undefined,
                   }, token)
                   setTeamName('')
@@ -421,20 +442,42 @@ export function FriendliesPage() {
               <Typography variant="h6" sx={{ fontWeight: 700 }}>
                 Request a Friendly Match
               </Typography>
+              {isIndividualFriendly && !intraSquad && (
+                <ToggleButtonGroup
+                  exclusive
+                  size="small"
+                  value={individualMatchType}
+                  onChange={(_event, value: 'player' | 'team' | null) => {
+                    if (value) {
+                      setIndividualMatchType(value)
+                      setTeamName('')
+                    }
+                  }}
+                  sx={{ alignSelf: 'flex-start' }}
+                  aria-label="Individual friendly type"
+                >
+                  <ToggleButton value="player" sx={{ textTransform: 'none', fontSize: '0.75rem', px: 1.5 }}>
+                    Player vs player
+                  </ToggleButton>
+                  <ToggleButton value="team" sx={{ textTransform: 'none', fontSize: '0.75rem', px: 1.5 }}>
+                    Team vs team
+                  </ToggleButton>
+                </ToggleButtonGroup>
+              )}
               <Autocomplete
                 freeSolo
                 options={teamOptions.map((teamOption) => teamOption.name)}
                 value={teamName || null}
                 onChange={(_event, value) => setTeamName(typeof value === 'string' ? value : value ?? '')}
                 onInputChange={(_event, value) => setTeamName(value)}
-                sx={{ display: intraSquad || isIndividualFriendly ? 'none' : undefined }}
+                sx={{ display: intraSquad || challengesPlayer ? 'none' : undefined }}
                 renderInput={(params) => (
                   <TextField
                     {...params}
                     label="I want friendly with"
-                    placeholder="Search teams, or type an unregistered team"
-                    helperText="Not registered? Type the name and we'll create a shareable invite link."
-                    required={!intraSquad && !isIndividualFriendly}
+                    placeholder="Search registered clubs"
+                    helperText="Only registered clubs appear here — its captain, TM or coach receives the request."
+                    required={!intraSquad && !challengesPlayer}
                   />
                 )}
               />
@@ -449,7 +492,7 @@ export function FriendliesPage() {
                 </Button>
               )}
 
-              {isIndividualFriendly && !intraSquad && (
+              {challengesPlayer && !intraSquad && (
                 <Autocomplete
                   freeSolo
                   options={poolPlayers}
@@ -760,8 +803,8 @@ export function FriendliesPage() {
 
                 {loggedInAccountId && !isManagement && (
                   <Typography sx={{ color: 'text.secondary', fontSize: '0.7rem', mt: 1.4 }}>
-                    Individual sports (pool, tennis, darts…) are open to every account. Team sports need a TM, Coach,
-                    captain or admin.
+                    Individual sports can be player vs player from any account. Team friendlies — at any sport — must
+                    come from a captain, TM or coach, and go to the invited club&apos;s captain, TM or coach.
                   </Typography>
                 )}
               </CardContent>
@@ -770,7 +813,7 @@ export function FriendliesPage() {
 
           {pagedFriendlies.map((request) => {
             const tone = statusStyle(request.status)
-            const canRespond = request.recipientAccountId === loggedInAccountId && request.status === 'pending'
+            const canRespond = canRespondToFriendly(request)
             const requesterLogo = teamOptions.find((team) => team.name === request.requesterTeam)?.logoUrl
             const recipientLogo = teamOptions.find((team) => team.name === request.recipientTeam)?.logoUrl
 
@@ -1007,7 +1050,7 @@ export function FriendliesPage() {
       <Dialog open={Boolean(selectedFriendlyForDetails && friendlies.find((f) => f.id === selectedFriendlyForDetails))} onClose={() => setSelectedFriendlyForDetails(null)} maxWidth="sm" fullWidth>
         {(() => {
           const selectedFriendly = friendlies.find((f) => f.id === selectedFriendlyForDetails)
-          const canRespond = selectedFriendly && selectedFriendly.recipientAccountId === loggedInAccountId && selectedFriendly.status === 'pending'
+          const canRespond = Boolean(selectedFriendly && canRespondToFriendly(selectedFriendly))
           return (
             <>
               <DialogTitle sx={{ pb: 0, pt: 2.5, textAlign: 'center' }}>

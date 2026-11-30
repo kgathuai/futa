@@ -1351,10 +1351,19 @@ app.post('/api/friendlies', async (req, res) => {
     return
   }
 
-  // Individual sports (pool, darts, chess…) are open to every account; team
-  // sports still require a management account to request a friendly.
-  if (!isIndividualSport(body.sport) && !allowedRoles.has(user.role.trim().toLowerCase())) {
-    res.status(403).json({ error: 'Only TM, Coach, or captain can request team-sport friendlies.' })
+  const opponentType = (req.body as { opponentType?: string }).opponentType === 'player' ? 'player' : 'team'
+
+  // Player challenges in individual sports are open to every account. A team
+  // request — whatever the sport — must come from a captain, TM or coach, and
+  // it is delivered to the invited club's management.
+  const requiresManagement = opponentType === 'team' || !isIndividualSport(body.sport)
+  if (requiresManagement && !allowedRoles.has(user.role.trim().toLowerCase())) {
+    res.status(403).json({
+      error:
+        opponentType === 'player'
+          ? 'Only TM, Coach, or captain can request team friendlies.'
+          : 'Only a captain, TM or coach can send a team friendly request. Switch to a player challenge for individual sports.',
+    })
     return
   }
 
@@ -1383,8 +1392,15 @@ app.post('/api/friendlies', async (req, res) => {
     return
   }
 
-  const opponentType = (req.body as { opponentType?: string }).opponentType === 'player' ? 'player' : 'team'
   if (opponentType === 'team') {
+    if (!user.team?.trim()) {
+      res.status(400).json({ error: 'Set your team before requesting a team friendly.' })
+      return
+    }
+    if (user.team.trim().toLowerCase() === body.teamName!.trim().toLowerCase()) {
+      res.status(400).json({ error: 'Pick an opponent club — you cannot request a friendly against yourself.' })
+      return
+    }
     const registeredTeamNames = await store.getRegisteredTeamNames()
     if (!registeredTeamNames.includes(body.teamName!)) {
       res.status(400).json({ error: `${body.teamName} is not a registered team.` })
@@ -1459,6 +1475,12 @@ app.post('/api/friendlies/invite/:token/claim', async (req, res) => {
   }
   if (result.status === 'self') {
     res.status(400).json({ error: 'You sent this invite — share the link with your opponent instead.' })
+    return
+  }
+  if (result.status === 'forbidden') {
+    res.status(403).json({
+      error: "Only the invited team's captain, TM or coach can accept this invite.",
+    })
     return
   }
   if (result.status === 'conflict') {

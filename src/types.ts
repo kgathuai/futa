@@ -140,6 +140,8 @@ export interface FriendlyRequest {
   requesterTeam: string
   recipientAccountId?: string
   recipientTeam: string
+  /** 'player' for individual challenges, 'team' for club-to-club friendlies. */
+  opponentType?: 'team' | 'player'
   contact: string
   preferredDate: string
   preferredTime: string
