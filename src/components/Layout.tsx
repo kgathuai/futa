@@ -158,6 +158,7 @@ export function Layout() {
   const [forgotEmail, setForgotEmail] = useState('')
   const [isSendingReset, setIsSendingReset] = useState(false)
   const [emailVerified, setEmailVerified] = useState(true)
+  const [emailVerificationEnabled, setEmailVerificationEnabled] = useState(true)
   const [showVerifyBanner, setShowVerifyBanner] = useState(true)
   const [registerNotice, setRegisterNotice] = useState<{ email: string; sent: boolean } | null>(null)
   const [isResendingVerification, setIsResendingVerification] = useState(false)
@@ -362,6 +363,21 @@ export function Layout() {
   }
 
   useEffect(() => {
+    let active = true
+    void api
+      .getPublicConfig()
+      .then((config) => {
+        if (active) {
+          setEmailVerificationEnabled(config.emailVerification)
+        }
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
     const restoreSession = async () => {
       const token = api.getToken()
       if (!token) {
@@ -495,12 +511,17 @@ export function Layout() {
       setAuthView('login')
       setLoginEmail(safeEmail)
       setLoginPassword('')
-      setRegisterNotice({ email: safeEmail, sent: response.verificationEmailSent !== false })
-      setAuthMessage(
-        response.verificationEmailSent === false
-          ? 'Account created, but we could not send the verification email. Tap “Resend verification” below.'
-          : 'Account created. Check your inbox for the verification link, then log in.',
-      )
+      if (response.emailVerification === false) {
+        setRegisterNotice(null)
+        setAuthMessage('Account created. Please log in with your new account.')
+      } else {
+        setRegisterNotice({ email: safeEmail, sent: response.verificationEmailSent !== false })
+        setAuthMessage(
+          response.verificationEmailSent === false
+            ? 'Account created, but we could not send the verification email. Tap “Resend verification” below.'
+            : 'Account created. Check your inbox for the verification link, then log in.',
+        )
+      }
       setRegisterName('')
       setRegisterTeam('')
       setRegisterCounty('')
@@ -1387,6 +1408,7 @@ export function Layout() {
                         }}
                       />
                     )}
+                    {emailVerificationEnabled && (
                     <Chip
                       size="small"
                       label={emailVerified ? 'VERIFIED' : 'UNVERIFIED'}
@@ -1402,6 +1424,7 @@ export function Layout() {
                         cursor: emailVerified ? 'default' : 'pointer',
                       }}
                     />
+                    )}
                   </Stack>
                 </Box>
               </Stack>
@@ -1418,7 +1441,7 @@ export function Layout() {
                 </Button>
               </Stack>
 
-              {!emailVerified && (
+              {!emailVerified && emailVerificationEnabled && (
                 <Alert
                   severity="warning"
                   sx={{ mb: 1.4, py: 0.3, fontSize: '0.76rem' }}
@@ -2060,7 +2083,7 @@ export function Layout() {
             </>
           ) : authView === 'login' ? (
             <Box component="form" onSubmit={handleLogin} sx={{ display: 'grid', gap: 1.5 }}>
-              {registerNotice && (
+              {registerNotice && emailVerificationEnabled && (
                 <Alert
                   severity={registerNotice.sent ? 'info' : 'warning'}
                   onClose={() => setRegisterNotice(null)}
@@ -2125,33 +2148,37 @@ export function Layout() {
                 >
                   Forgot password?
                 </Button>
-                {' · '}
-                <Button
-                  onClick={async () => {
-                    const email = loginEmail.trim().toLowerCase()
-                    if (!email) {
-                      setToast({ message: 'Enter your email first.', severity: 'error' })
-                      return
-                    }
-                    try {
-                      const response = await api.resendVerificationEmail(email)
-                      setToast({
-                        message:
-                          response.deliveryConfigured === false
-                            ? 'Email delivery is not set up on this server yet.'
-                            : response.message,
-                        severity: 'info',
-                      })
-                    } catch {
-                      setToast({ message: 'Could not resend the link.', severity: 'error' })
-                    }
-                  }}
-                  variant="text"
-                  size="small"
-                  sx={{ p: 0, minWidth: 0 }}
-                >
-                  Resend verification
-                </Button>
+                {emailVerificationEnabled && (
+                  <>
+                    {' · '}
+                    <Button
+                      onClick={async () => {
+                        const email = loginEmail.trim().toLowerCase()
+                        if (!email) {
+                          setToast({ message: 'Enter your email first.', severity: 'error' })
+                          return
+                        }
+                        try {
+                          const response = await api.resendVerificationEmail(email)
+                          setToast({
+                            message:
+                              response.deliveryConfigured === false
+                                ? 'Email delivery is not set up on this server yet.'
+                                : response.message,
+                            severity: 'info',
+                          })
+                        } catch {
+                          setToast({ message: 'Could not resend the link.', severity: 'error' })
+                        }
+                      }}
+                      variant="text"
+                      size="small"
+                      sx={{ p: 0, minWidth: 0 }}
+                    >
+                      Resend verification
+                    </Button>
+                  </>
+                )}
               </Typography>
               <Typography variant="body2" color="text.secondary">
                 No account yet?{' '}
@@ -2516,7 +2543,7 @@ export function Layout() {
       </Dialog>
 
       <Container maxWidth="lg" sx={{ py: 4, pb: { xs: 12, sm: 4 }, px: { xs: 2, md: 3 }, flex: 1, width: '100%' }}>
-        {loggedInUser && !emailVerified && showVerifyBanner && (
+        {loggedInUser && !emailVerified && emailVerificationEnabled && showVerifyBanner && (
           <Alert
             severity="warning"
             onClose={() => setShowVerifyBanner(false)}

@@ -12,6 +12,8 @@ import { isIndividualSport } from '../src/lib/sports.ts'
 const app = express()
 const port = Number(process.env.PORT ?? 4000)
 const mongoUri = process.env.MONGODB_URI ?? 'mongodb://127.0.0.1:27017/futa_monolith'
+// Email verification is paused until a working mail sender is configured.
+const emailVerificationEnabled = process.env.EMAIL_VERIFICATION_ENABLED !== 'false'
 const allowedRoles = new Set(['tm', 'coach', 'captain', 'admin', 'superadmin'])
 // Profiles can be created/edited by team management; players, fans, and referees cannot.
 const teamEditors = new Set(['tm', 'coach', 'captain', 'admin', 'superadmin'])
@@ -347,6 +349,13 @@ If you did not create this account you can ignore this message.`,
 </div>`,
   })
 }
+
+app.get('/api/config', (_req, res) => {
+  res.json({
+    emailVerification: emailVerificationEnabled,
+    emailDeliveryConfigured: isEmailConfigured(),
+  })
+})
 
 app.get('/api/health', (_req, res) => {
   const readyState = mongoose.connection.readyState
@@ -2187,12 +2196,20 @@ app.post('/api/auth/register', async (req, res) => {
 
   // Registration must succeed even if email delivery fails, so report delivery
   // rather than throwing and let the UI offer a resend.
-  const delivery = await sendVerificationEmail(account).catch(() => ({ delivered: false }))
+  let verificationEmailSent = false
+  if (emailVerificationEnabled) {
+    const delivery = await sendVerificationEmail(account).catch(() => ({ delivered: false }))
+    verificationEmailSent = delivery.delivered
+  } else {
+    // Verification is paused — don't leave new accounts in an unverified state.
+    await store.markEmailVerified(account.id).catch(() => undefined)
+  }
 
   res.status(201).json({
     token: session.token,
     user: sanitizeAccount(account),
-    verificationEmailSent: delivery.delivered,
+    verificationEmailSent,
+    emailVerification: emailVerificationEnabled,
   })
 })
 
@@ -2321,6 +2338,14 @@ app.post('/api/auth/resend-verification-email', rateLimit('resend-verify-email',
     return
   }
 
+  if (!emailVerificationEnabled) {
+    res.json({
+      message: 'Email verification is paused while we finish setting up mail delivery.',
+      deliveryConfigured: isEmailConfigured(),
+    })
+    return
+  }
+
   const account = await store.findAccountByEmail(email)
   if (account && account.emailVerified === false) {
     await sendVerificationEmail(account)
@@ -2347,6 +2372,11 @@ app.post('/api/auth/verify-email', async (req, res) => {
 })
 
 app.post('/api/auth/resend-verification', rateLimit('resend-verify', 5, 15 * 60_000), async (req, res) => {
+  if (!emailVerificationEnabled) {
+    res.json({ message: 'Email verification is paused while we finish setting up mail delivery.' })
+    return
+  }
+
   const user = await getRequestUser(req.header('authorization'))
   if (!user) {
     res.status(401).json({ error: 'Unauthorized.' })
