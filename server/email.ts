@@ -33,6 +33,10 @@ const smtpTransport = smtpConfigured
       port: SMTP_PORT,
       secure: SMTP_PORT === 465,
       auth: { user: SMTP_USER, pass: SMTP_PASS },
+      // Fail fast: some hosts block outbound SMTP, and a signup must not hang.
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 12000,
     })
   : null
 
