@@ -2135,7 +2135,13 @@ export function Layout() {
                     }
                     try {
                       const response = await api.resendVerificationEmail(email)
-                      setToast({ message: response.message, severity: 'info' })
+                      setToast({
+                        message:
+                          response.deliveryConfigured === false
+                            ? 'Email delivery is not set up on this server yet.'
+                            : response.message,
+                        severity: 'info',
+                      })
                     } catch {
                       setToast({ message: 'Could not resend the link.', severity: 'error' })
                     }
