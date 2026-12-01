@@ -1710,7 +1710,16 @@ export const store = {
     })
 
     void actorId
-    return { status: 'approved' as const, account: toPublicAccount(updated) }
+    // Never echo the stored password hash back to the API caller.
+    return {
+      status: 'approved' as const,
+      account: {
+        id: updated._id.toString(),
+        name: updated.name,
+        team: updated.team ?? '',
+        role: updated.role,
+      },
+    }
   },
   getTeamMembers: async (teamName: string) => {
     const name = teamName.trim()
