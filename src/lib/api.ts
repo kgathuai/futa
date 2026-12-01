@@ -334,7 +334,7 @@ export const api = {
       token,
     }),
   register: (payload: { name: string; team: string; county: string; homeGround: string; role: string; sport: string; email: string; password: string; avatar?: string }) =>
-    request<{ token: string; user: AuthUser }>('/api/auth/register', {
+    request<{ token: string; user: AuthUser; verificationEmailSent?: boolean }>('/api/auth/register', {
       method: 'POST',
       body: payload,
     }),
@@ -354,7 +354,7 @@ export const api = {
       body: { token, password },
     }),
   resendVerificationEmail: (email: string) =>
-    request<{ message: string }>('/api/auth/resend-verification-email', {
+    request<{ message: string; deliveryConfigured?: boolean }>('/api/auth/resend-verification-email', {
       method: 'POST',
       body: { email },
     }),

@@ -326,13 +326,25 @@ const sendVerificationEmail = async (account: { id: string; name: string; email:
   const link = buildLink('/verify-email', issued.token)
   return sendEmail({
     to: account.email,
-    subject: 'Verify your Futa account',
+    subject: 'Verify your email for Kambumbu',
     text: `Hi ${account.name || 'there'},
 
-Confirm your email address to finish setting up your Futa account:
+Confirm your email address to finish setting up your Kambumbu account:
 ${link}
 
+This link works for 24 hours. If it expires, open the login screen and tap
+"Resend verification" to get a fresh one.
+
 If you did not create this account you can ignore this message.`,
+    html: `<div style="font-family:system-ui,-apple-system,'Segoe UI',sans-serif;line-height:1.6;color:#10203a">
+  <p>Hi ${(account.name || 'there').replace(/[<>&]/g, '')},</p>
+  <p>Confirm your email address to finish setting up your Kambumbu account.</p>
+  <p style="margin:24px 0">
+    <a href="${link}" style="background:#2ed598;color:#07111f;padding:12px 20px;border-radius:10px;font-weight:700;text-decoration:none">Verify my email</a>
+  </p>
+  <p style="font-size:13px;color:#5b6b86">Or paste this link into your browser:<br /><a href="${link}">${link}</a></p>
+  <p style="font-size:13px;color:#5b6b86">The link works for 24 hours. If it expires, use “Resend verification” on the login screen.</p>
+</div>`,
   })
 }
 
@@ -2173,12 +2185,14 @@ app.post('/api/auth/register', async (req, res) => {
   })
   const session = await store.createSession(account.id)
 
-  // Fire-and-forget: registration must succeed even if email delivery fails.
-  void sendVerificationEmail(account).catch(() => undefined)
+  // Registration must succeed even if email delivery fails, so report delivery
+  // rather than throwing and let the UI offer a resend.
+  const delivery = await sendVerificationEmail(account).catch(() => ({ delivered: false }))
 
   res.status(201).json({
     token: session.token,
     user: sanitizeAccount(account),
+    verificationEmailSent: delivery.delivered,
   })
 })
 
@@ -2297,7 +2311,10 @@ app.post('/api/auth/reset-password', rateLimit('reset', 10, 15 * 60_000), async 
 
 app.post('/api/auth/resend-verification-email', rateLimit('resend-verify-email', 5, 15 * 60_000), async (req, res) => {
   const email = (req.body as { email?: string }).email?.trim().toLowerCase() ?? ''
-  const generic = { message: 'If that account still needs verification, a new link is on its way.' }
+  const generic = {
+    message: 'If that account still needs verification, a new link is on its way.',
+    deliveryConfigured: isEmailConfigured(),
+  }
 
   if (!email) {
     res.status(400).json({ error: 'Enter the email on your account.' })

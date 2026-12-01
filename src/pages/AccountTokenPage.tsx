@@ -134,8 +134,29 @@ export function AccountTokenPage({ mode }: { mode: 'reset' | 'verify' }) {
             </Stack>
           )}
 
+          {mode === 'verify' && message && (
+            <Button
+              variant="contained"
+              size="small"
+              sx={{ mt: 1, fontWeight: 800 }}
+              onClick={() => {
+                // A full reload re-reads the session so the verification banner clears.
+                window.location.assign('/')
+              }}
+            >
+              Continue to Kambumbu
+            </Button>
+          )}
+
+          {mode === 'verify' && error && !message && (
+            <Typography sx={{ mt: 1, fontSize: '0.78rem', color: 'text.secondary' }}>
+              Links expire after 24 hours. Open the login screen and tap “Resend verification” for a fresh
+              one.
+            </Typography>
+          )}
+
           <Button component={RouterLink} to="/" variant="text" size="small" sx={{ mt: 2 }}>
-            Back to Futa
+            Back to Kambumbu
           </Button>
         </CardContent>
       </Card>

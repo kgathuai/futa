@@ -158,6 +158,8 @@ export function Layout() {
   const [forgotEmail, setForgotEmail] = useState('')
   const [isSendingReset, setIsSendingReset] = useState(false)
   const [emailVerified, setEmailVerified] = useState(true)
+  const [showVerifyBanner, setShowVerifyBanner] = useState(true)
+  const [registerNotice, setRegisterNotice] = useState<{ email: string; sent: boolean } | null>(null)
   const [isResendingVerification, setIsResendingVerification] = useState(false)
   const refereeNoticeShown = useRef(false)
 
@@ -477,7 +479,7 @@ export function Layout() {
     }
 
     try {
-      await api.register({
+      const response = await api.register({
         name: safeName,
         team: safeTeam,
         county: safeCounty,
@@ -493,7 +495,12 @@ export function Layout() {
       setAuthView('login')
       setLoginEmail(safeEmail)
       setLoginPassword('')
-      setAuthMessage('Registration successful. Please log in with your new account.')
+      setRegisterNotice({ email: safeEmail, sent: response.verificationEmailSent !== false })
+      setAuthMessage(
+        response.verificationEmailSent === false
+          ? 'Account created, but we could not send the verification email. Tap “Resend verification” below.'
+          : 'Account created. Check your inbox for the verification link, then log in.',
+      )
       setRegisterName('')
       setRegisterTeam('')
       setRegisterCounty('')
@@ -1380,6 +1387,21 @@ export function Layout() {
                         }}
                       />
                     )}
+                    <Chip
+                      size="small"
+                      label={emailVerified ? 'VERIFIED' : 'UNVERIFIED'}
+                      onClick={emailVerified ? undefined : () => void handleResendVerification()}
+                      sx={{
+                        height: 19,
+                        fontSize: '0.6rem',
+                        fontWeight: 800,
+                        letterSpacing: '0.04em',
+                        bgcolor: emailVerified ? 'rgba(46,213,152,0.14)' : 'rgba(244,184,79,0.16)',
+                        color: emailVerified ? '#2ed598' : '#f4b84f',
+                        border: `1px solid ${emailVerified ? 'rgba(46,213,152,0.35)' : 'rgba(244,184,79,0.4)'}`,
+                        cursor: emailVerified ? 'default' : 'pointer',
+                      }}
+                    />
                   </Stack>
                 </Box>
               </Stack>
@@ -2038,6 +2060,40 @@ export function Layout() {
             </>
           ) : authView === 'login' ? (
             <Box component="form" onSubmit={handleLogin} sx={{ display: 'grid', gap: 1.5 }}>
+              {registerNotice && (
+                <Alert
+                  severity={registerNotice.sent ? 'info' : 'warning'}
+                  onClose={() => setRegisterNotice(null)}
+                  sx={{ fontSize: '0.78rem', py: 0.3 }}
+                  action={
+                    <Button
+                      size="small"
+                      color="inherit"
+                      onClick={async () => {
+                        try {
+                          const response = await api.resendVerificationEmail(registerNotice.email)
+                          setToast({
+                            message:
+                              response.deliveryConfigured === false
+                                ? 'Email delivery is not set up on this server yet.'
+                                : response.message,
+                            severity: 'info',
+                          })
+                        } catch {
+                          setToast({ message: 'Could not resend the link.', severity: 'error' })
+                        }
+                      }}
+                      sx={{ fontSize: '0.7rem' }}
+                    >
+                      Resend
+                    </Button>
+                  }
+                >
+                  {registerNotice.sent
+                    ? `We sent a verification link to ${registerNotice.email}. Open it to verify your account.`
+                    : `Your account was created, but the verification email to ${registerNotice.email} could not be sent. Use Resend to try again.`}
+                </Alert>
+              )}
               <TextField
                 type="email"
                 label="Email"
@@ -2454,6 +2510,27 @@ export function Layout() {
       </Dialog>
 
       <Container maxWidth="lg" sx={{ py: 4, pb: { xs: 12, sm: 4 }, px: { xs: 2, md: 3 }, flex: 1, width: '100%' }}>
+        {loggedInUser && !emailVerified && showVerifyBanner && (
+          <Alert
+            severity="warning"
+            onClose={() => setShowVerifyBanner(false)}
+            sx={{ mb: 2 }}
+            action={
+              <Button
+                size="small"
+                color="inherit"
+                onClick={() => void handleResendVerification()}
+                disabled={isResendingVerification}
+                sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}
+              >
+                {isResendingVerification ? 'Sending…' : 'Resend link'}
+              </Button>
+            }
+          >
+            Verify your email — we sent a link to {loggedInEmail || 'your inbox'}. Verifying keeps your
+            account recoverable and confirms your results.
+          </Alert>
+        )}
         <Outlet
           context={{ loggedInUser, loggedInRole, loggedInAccountId, loggedInTeam, loggedInSports: profileSports } satisfies AuthOutletContext}
         />
