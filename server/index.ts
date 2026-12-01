@@ -2207,7 +2207,8 @@ app.post('/api/auth/register', async (req, res) => {
 
   res.status(201).json({
     token: session.token,
-    user: sanitizeAccount(account),
+    // While verification is paused new accounts start out verified.
+    user: { ...sanitizeAccount(account), emailVerified: emailVerificationEnabled ? account.emailVerified : true },
     verificationEmailSent,
     emailVerification: emailVerificationEnabled,
   })
