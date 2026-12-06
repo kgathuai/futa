@@ -43,11 +43,12 @@ interface NewResultReport {
 
 interface NewTeamProfile {
   name: string
-  manager: string
   county: string
   homeGround: string
-  level: TeamProfile['level']
-  bio: string
+  phone?: string
+  manager?: string
+  level?: TeamProfile['level']
+  bio?: string
   logoUrl?: string
 }
 
@@ -200,6 +201,7 @@ export function AppProvider({ children }: PropsWithChildren) {
         manager: payload.manager,
         county: payload.county,
         homeGround: payload.homeGround,
+        phone: payload.phone,
         level: payload.level,
         bio: payload.bio,
         logoUrl: payload.logoUrl,

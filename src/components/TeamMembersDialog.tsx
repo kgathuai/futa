@@ -20,7 +20,7 @@ import ContentCopyRoundedIcon from '@mui/icons-material/ContentCopyRounded'
 import WhatsAppIcon from '@mui/icons-material/WhatsApp'
 import { api } from '../lib/api'
 import { copyToClipboard } from '../lib/share'
-import type { TeamJoinRequest, TeamMember } from '../types'
+import type { TeamMember, TeamMemberInvite } from '../types'
 
 interface TeamMembersDialogProps {
   open: boolean
@@ -36,18 +36,14 @@ const ROLE_OPTIONS = [
   { value: 'Fan', label: 'Fan' },
 ]
 
-const defaultRoleForRequest = (request: TeamJoinRequest) =>
-  request.requestedRole === 'fan' ? 'Fan' : 'player'
-
 /**
- * Team manager tools: the club's share link, pending join requests and the
- * member list with editable roles.
+ * Team manager tools: the club's share link, invited members and the member
+ * list with editable roles.
  */
 export function TeamMembersDialog({ open, onClose, teamName }: TeamMembersDialogProps) {
   const [inviteUrl, setInviteUrl] = useState('')
-  const [requests, setRequests] = useState<TeamJoinRequest[]>([])
   const [members, setMembers] = useState<TeamMember[]>([])
-  const [requestRoles, setRequestRoles] = useState<Record<string, string>>({})
+  const [invites, setInvites] = useState<TeamMemberInvite[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [busyId, setBusyId] = useState('')
   const [error, setError] = useState('')
@@ -63,17 +59,14 @@ export function TeamMembersDialog({ open, onClose, teamName }: TeamMembersDialog
     setIsLoading(true)
     setError('')
     try {
-      const [invite, requestResponse, memberResponse] = await Promise.all([
+      const [invite, memberResponse, invitedResponse] = await Promise.all([
         api.ensureTeamInvite(authToken),
-        api.getTeamJoinRequests(authToken),
         api.getTeamMembers(authToken),
+        api.getTeamInvitedMembers(authToken),
       ])
       setInviteUrl(`${window.location.origin}${invite.path}`)
-      setRequests(requestResponse.requests)
       setMembers(memberResponse.members)
-      setRequestRoles(
-        Object.fromEntries(requestResponse.requests.map((request) => [request.id, defaultRoleForRequest(request)])),
-      )
+      setInvites(invitedResponse.invites)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the team members.')
     } finally {
@@ -98,32 +91,6 @@ export function TeamMembersDialog({ open, onClose, teamName }: TeamMembersDialog
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer')
   }
 
-  const respond = async (request: TeamJoinRequest, decision: 'approve' | 'decline') => {
-    const authToken = api.getToken()
-    if (!authToken) {
-      return
-    }
-
-    const role = requestRoles[request.id] ?? defaultRoleForRequest(request)
-    setBusyId(request.id)
-    setError('')
-    try {
-      await api.respondToTeamJoinRequest(request.id, decision, role, authToken)
-      setRequests((prev) => prev.filter((entry) => entry.id !== request.id))
-      if (decision === 'approve') {
-        setNotice(`${request.accountName} joined ${teamName} as ${role}.`)
-        const memberResponse = await api.getTeamMembers(authToken)
-        setMembers(memberResponse.members)
-      } else {
-        setNotice(`${request.accountName}'s request was declined.`)
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not answer that request.')
-    } finally {
-      setBusyId('')
-    }
-  }
-
   const changeRole = async (member: TeamMember, role: string) => {
     const authToken = api.getToken()
     if (!authToken) {
@@ -138,6 +105,25 @@ export function TeamMembersDialog({ open, onClose, teamName }: TeamMembersDialog
       setNotice(`${member.name} is now ${role}.`)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not change that role.')
+    } finally {
+      setBusyId('')
+    }
+  }
+
+  const removeInvite = async (invite: TeamMemberInvite) => {
+    const authToken = api.getToken()
+    if (!authToken) {
+      return
+    }
+
+    setBusyId(invite.id)
+    setError('')
+    try {
+      await api.removeTeamInvitedMember(invite.id, authToken)
+      setInvites((prev) => prev.filter((entry) => entry.id !== invite.id))
+      setNotice(`${invite.name} was removed from the invited members.`)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not remove that invited member.')
     } finally {
       setBusyId('')
     }
@@ -198,79 +184,57 @@ export function TeamMembersDialog({ open, onClose, teamName }: TeamMembersDialog
               </Button>
             </Stack>
             <Typography sx={{ mt: 0.7, fontSize: '0.72rem', color: 'text.secondary' }}>
-              Anyone with this link can ask to join as a player or a fan; you approve them and set the role.
+              Anyone with this link fills their name, phone/email and role — they are added to the club straight away.
             </Typography>
           </Box>
+
+          <Divider />
 
           <Divider />
 
           <Box>
             <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.7 }}>
               <Typography sx={{ fontSize: '0.8rem', fontWeight: 800 }}>
-                Join requests
+                Invited members
               </Typography>
-              <Chip size="small" label={requests.length} sx={{ height: 20, fontSize: '0.66rem', fontWeight: 800 }} />
+              <Chip size="small" label={invites.length} sx={{ height: 20, fontSize: '0.66rem', fontWeight: 800 }} />
             </Stack>
-
-            {requests.length === 0 ? (
+            {invites.length === 0 ? (
               <Typography sx={{ fontSize: '0.78rem', color: 'text.secondary' }}>
-                No pending requests. Share the link to start inviting people.
+                Nobody has joined with the share link yet.
               </Typography>
             ) : (
-              <Stack spacing={1}>
-                {requests.map((request) => (
-                  <Box
-                    key={request.id}
-                    sx={{ border: '1px solid rgba(137,151,178,0.22)', borderRadius: 1.4, p: 1.1 }}
-                  >
-                    <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                      <Avatar sx={{ width: 30, height: 30, fontSize: '0.8rem', bgcolor: 'rgba(76,227,163,0.16)', color: 'primary.main' }}>
-                        {request.accountName.charAt(0).toUpperCase()}
-                      </Avatar>
-                      <Box sx={{ minWidth: 0, flex: 1 }}>
-                        <Typography sx={{ fontSize: '0.84rem', fontWeight: 700 }} noWrap>
-                          {request.accountName}
-                        </Typography>
-                        <Typography sx={{ fontSize: '0.7rem', color: 'text.secondary' }} noWrap>
-                          {request.accountEmail} · asked to join as {request.requestedRole}
-                        </Typography>
-                      </Box>
-                      <Select
-                        size="small"
-                        value={requestRoles[request.id] ?? defaultRoleForRequest(request)}
-                        onChange={(event) =>
-                          setRequestRoles((prev) => ({ ...prev, [request.id]: event.target.value }))
-                        }
-                        sx={{ minWidth: 104, fontSize: '0.78rem' }}
-                      >
-                        {ROLE_OPTIONS.map((option) => (
-                          <MenuItem key={option.value} value={option.value} sx={{ fontSize: '0.8rem' }}>
-                            {option.label}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                    </Stack>
-                    <Stack direction="row" spacing={0.8} sx={{ mt: 0.9, justifyContent: 'flex-end' }}>
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        onClick={() => void respond(request, 'decline')}
-                        disabled={busyId === request.id}
-                        sx={{ textTransform: 'none' }}
-                      >
-                        Decline
-                      </Button>
-                      <Button
-                        size="small"
-                        variant="contained"
-                        onClick={() => void respond(request, 'approve')}
-                        disabled={busyId === request.id}
-                        sx={{ textTransform: 'none', fontWeight: 800 }}
-                      >
-                        Approve &amp; set role
-                      </Button>
-                    </Stack>
-                  </Box>
+              <Stack spacing={0.9}>
+                {invites.map((invite) => (
+                  <Stack key={invite.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <Avatar
+                      sx={{ width: 28, height: 28, fontSize: '0.76rem', bgcolor: 'rgba(76,227,163,0.16)', color: 'primary.main' }}
+                    >
+                      {invite.name.charAt(0).toUpperCase()}
+                    </Avatar>
+                    <Box sx={{ minWidth: 0, flex: 1 }}>
+                      <Typography sx={{ fontSize: '0.82rem', fontWeight: 700 }} noWrap>
+                        {invite.name}
+                      </Typography>
+                      <Typography sx={{ fontSize: '0.68rem', color: 'text.secondary' }} noWrap>
+                        {invite.contact}
+                      </Typography>
+                    </Box>
+                    <Chip
+                      size="small"
+                      label={invite.role === 'fan' ? 'Fan' : 'Player'}
+                      sx={{ height: 20, fontSize: '0.64rem', fontWeight: 800 }}
+                    />
+                    <Button
+                      size="small"
+                      color="error"
+                      onClick={() => void removeInvite(invite)}
+                      disabled={busyId === invite.id}
+                      sx={{ textTransform: 'none' }}
+                    >
+                      Remove
+                    </Button>
+                  </Stack>
                 ))}
               </Stack>
             )}

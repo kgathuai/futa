@@ -1,4 +1,4 @@
-import type { AdminAccount, FriendlyRequest, MatchGoalInput, NotificationItem, Player, RefereeSummary, RescheduleRequest, ResultReport, TeamInviteInfo, TeamJoinRequest, TeamMember, TeamProfile, TournamentItem, TournamentPayment, TournamentStatus } from '../types'
+import type { AdminAccount, FriendlyRequest, MatchGoalInput, NotificationItem, Player, RefereeSummary, RescheduleRequest, ResultReport, TeamInviteInfo, TeamJoinRequest, TeamMember, TeamMemberInvite, TeamProfile, TournamentItem, TournamentPayment, TournamentStatus } from '../types'
 import type { TeamSummary } from '../types'
 import type { MatchAnnouncement } from '../types'
 
@@ -12,6 +12,7 @@ export interface AuthUser {
   sport: string
   sports?: string[]
   email: string
+  phone?: string
   avatar?: string
   emailVerified?: boolean
 }
@@ -190,6 +191,18 @@ export const api = {
     }),
   getTeamMembers: (token: string) =>
     request<{ members: TeamMember[] }>('/api/team/members', { token }),
+  joinTeamAsMember: (
+    inviteToken: string,
+    payload: { name: string; contact: string; role: 'player' | 'fan' },
+  ) =>
+    request<{ invite: TeamMemberInvite; teamName: string }>(`/api/teams/invite/${inviteToken}/member`, {
+      method: 'POST',
+      body: payload,
+    }),
+  getTeamInvitedMembers: (token: string) =>
+    request<{ invites: TeamMemberInvite[] }>('/api/team/invited-members', { token }),
+  removeTeamInvitedMember: (inviteId: string, token: string) =>
+    request<void>(`/api/team/invited-members/${inviteId}`, { method: 'DELETE', token }),
   updateTeamMemberRole: (accountId: string, role: string, token: string) =>
     request<{ member: TeamMember }>(`/api/team/members/${accountId}`, {
       method: 'PATCH',
@@ -333,8 +346,8 @@ export const api = {
       method: 'POST',
       token,
     }),
-  register: (payload: { name: string; team: string; county: string; homeGround: string; role: string; sport: string; email: string; password: string; avatar?: string }) =>
-    request<{ token: string; user: AuthUser; verificationEmailSent?: boolean; emailVerification?: boolean }>('/api/auth/register', {
+  register: (payload: { name: string; contact: string; role: string; sport: string; password: string }) =>
+    request<{ token: string; user: AuthUser; verificationEmailSent?: boolean; emailVerification?: boolean; joinedTeam?: string | null }>('/api/auth/register', {
       method: 'POST',
       body: payload,
     }),
@@ -391,11 +404,12 @@ export const api = {
   createTeam: (
     payload: {
       name: string
-      manager: string
+      manager?: string
       county: string
       homeGround: string
-      level: 'Junior' | 'Amateur' | 'Semi-Pro'
-      bio: string
+      phone?: string
+      level?: 'Junior' | 'Amateur' | 'Semi-Pro'
+      bio?: string
       logoUrl?: string
     },
     token: string,

@@ -8,35 +8,29 @@ import {
   CardContent,
   Chip,
   Stack,
+  TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
 } from '@mui/material'
-import GroupsOutlinedIcon from '@mui/icons-material/GroupsOutlined'
-import { Link, useOutletContext, useParams } from 'react-router-dom'
+import PersonAddAltRoundedIcon from '@mui/icons-material/PersonAddAltRounded'
+import { Link, useParams } from 'react-router-dom'
 import { api } from '../lib/api'
+import { validateTeamContact } from '../lib/phone'
 import type { TeamInviteInfo } from '../types'
 
-interface AuthOutletContext {
-  loggedInUser: string | null
-  loggedInTeam: string | null
-}
-
-const openAuth = (view: 'login' | 'register') => {
-  window.dispatchEvent(new CustomEvent('kambumbu:open-auth', { detail: { view } }))
-}
-
 /**
- * Public landing page for a team's share link. Players and fans pick how they
- * want to join, and a team manager approves them and sets their role.
+ * Public landing page for a team's share link. Only a name, a phone/email and a
+ * role are needed — the person is added to the club right away.
  */
 export function TeamJoinPage() {
   const { token = '' } = useParams()
-  const { loggedInUser, loggedInTeam } = useOutletContext<AuthOutletContext>()
 
   const [team, setTeam] = useState<TeamInviteInfo | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [name, setName] = useState('')
+  const [contact, setContact] = useState('')
   const [role, setRole] = useState<'player' | 'fan'>('player')
   const [isSending, setIsSending] = useState(false)
   const [message, setMessage] = useState('')
@@ -70,31 +64,38 @@ export function TeamJoinPage() {
     }
   }, [token])
 
-  const handleJoin = async () => {
-    const authToken = api.getToken()
-    if (!authToken) {
-      setError('Log in or create an account to join this team.')
+  const handleSubmit = async () => {
+    const safeName = name.trim()
+    const safeContact = contact.trim()
+    if (!safeName || !safeContact) {
+      setError('Enter your name and a phone number or email.')
+      return
+    }
+    const contactCheck = validateTeamContact(safeContact)
+    if (!contactCheck.ok) {
+      setError(contactCheck.error ?? 'Enter a valid phone number or email address.')
       return
     }
 
     setError('')
     setIsSending(true)
     try {
-      const response = await api.joinTeamWithInvite(token, role, authToken)
-      const teamName = response.teamName ?? team?.name ?? 'the team'
+      const response = await api.joinTeamAsMember(token, {
+        name: safeName,
+        contact: safeContact,
+        role,
+      })
       setMessage(
-        response.status === 'pending'
-          ? `You already asked to join ${teamName}. A manager still needs to approve it.`
-          : `Request sent to ${teamName}. A manager will approve you and give you a role.`,
+        `You joined ${response.teamName} as a ${role}. The team manager can now see you in the members list.`,
       )
+      setName('')
+      setContact('')
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send your join request.')
+      setError(err instanceof Error ? err.message : 'Could not join this team.')
     } finally {
       setIsSending(false)
     }
   }
-
-  const alreadyMember = Boolean(team && loggedInTeam && loggedInTeam.trim() === team.name.trim())
 
   return (
     <Stack spacing={2.4} sx={{ maxWidth: 720, mx: 'auto', width: '100%' }}>
@@ -165,15 +166,37 @@ export function TeamJoinPage() {
                 </Typography>
               )}
 
-              {alreadyMember ? (
-                <Alert severity="info">You&apos;re already part of {team.name}.</Alert>
+              <Typography sx={{ fontSize: '0.86rem', color: 'text.secondary' }}>
+                Fill in your name, phone or email and pick a role — you&apos;ll be added to the team straight
+                away.
+              </Typography>
+
+              {message ? (
+                <Alert severity="success" onClose={() => setMessage('')}>
+                  {message}
+                </Alert>
               ) : (
                 <>
-                  <Typography sx={{ fontSize: '0.86rem', color: 'text.secondary' }}>
-                    Join as a player to be available for matches, or as a fan to follow the club. A team
-                    manager approves the request and sets your final role.
-                  </Typography>
-
+                  {error && (
+                    <Alert severity="error" onClose={() => setError('')}>
+                      {error}
+                    </Alert>
+                  )}
+                  <TextField
+                    label="Your name"
+                    value={name}
+                    onChange={(event) => setName(event.target.value)}
+                    placeholder="Full name"
+                    required
+                  />
+                  <TextField
+                    label="Phone number or email"
+                    value={contact}
+                    onChange={(event) => setContact(event.target.value)}
+                    placeholder="07XXXXXXXX or name@email.com"
+                    helperText="The manager will use this to reach you."
+                    required
+                  />
                   <ToggleButtonGroup
                     exclusive
                     size="small"
@@ -193,41 +216,16 @@ export function TeamJoinPage() {
                       Join as fan
                     </ToggleButton>
                   </ToggleButtonGroup>
-
-                  {message && (
-                    <Alert severity="success" onClose={() => setMessage('')}>
-                      {message}
-                    </Alert>
-                  )}
-                  {error && (
-                    <Alert severity="error" onClose={() => setError('')}>
-                      {error}
-                    </Alert>
-                  )}
-
-                  <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2}>
-                    {loggedInUser ? (
-                      <Button
-                        variant="contained"
-                        size="large"
-                        onClick={() => void handleJoin()}
-                        disabled={isSending}
-                        startIcon={<GroupsOutlinedIcon />}
-                        sx={{ fontWeight: 800 }}
-                      >
-                        {isSending ? 'Sending request…' : `Request to join ${team.name}`}
-                      </Button>
-                    ) : (
-                      <>
-                        <Button variant="contained" size="large" onClick={() => openAuth('register')} sx={{ fontWeight: 800 }}>
-                          Create an account to join
-                        </Button>
-                        <Button variant="outlined" size="large" onClick={() => openAuth('login')} sx={{ fontWeight: 800 }}>
-                          Log in
-                        </Button>
-                      </>
-                    )}
-                  </Stack>
+                  <Button
+                    variant="contained"
+                    size="large"
+                    onClick={() => void handleSubmit()}
+                    disabled={isSending}
+                    startIcon={<PersonAddAltRoundedIcon />}
+                    sx={{ fontWeight: 800, alignSelf: 'flex-start' }}
+                  >
+                    {isSending ? 'Joining…' : `Join ${team.name}`}
+                  </Button>
                 </>
               )}
 

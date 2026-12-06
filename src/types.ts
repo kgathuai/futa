@@ -236,6 +236,7 @@ export interface TeamProfile {
   manager: string
   county: string
   homeGround: string
+  phone?: string
   level: TeamLevel
   bio: string
   logoUrl?: string
@@ -248,6 +249,7 @@ export interface TeamSummary {
   manager?: string
   county?: string
   homeGround?: string
+  phone?: string
   level?: TeamLevel
   bio?: string
   status?: 'active' | 'inactive'
@@ -295,4 +297,13 @@ export interface TeamInviteInfo {
   level: string
   bio: string
   logoUrl?: string
+}
+
+export interface TeamMemberInvite {
+  id: string
+  teamName: string
+  name: string
+  contact: string
+  role: 'player' | 'fan' | string
+  createdAt: string
 }

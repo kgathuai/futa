@@ -17,7 +17,7 @@ import StarRoundedIcon from '@mui/icons-material/StarRounded'
 import LightbulbOutlinedIcon from '@mui/icons-material/LightbulbOutlined'
 import { useAppData } from '../context/AppContext'
 import { api } from '../lib/api'
-import type { FriendlyRequest, MatchAnnouncement, Player, RescheduleRequest, TeamProfile, TournamentItem, TournamentStatus } from '../types'
+import type { FriendlyRequest, MatchAnnouncement, Player, RescheduleRequest, TournamentItem, TournamentStatus } from '../types'
 import { useAutoHide } from '../lib/useAutoHide'
 import { getTournamentStatus } from '../lib/tournamentStatus'
 import { getMatchRuntimeStatus, getMatchStatusLabel } from '../lib/matchStatus'
@@ -119,13 +119,9 @@ export function TeamDashboardPage() {
   const [friendlyNote, setFriendlyNote] = useState('')
 
   const [teamName, setTeamName] = useState(team.name)
-  const [manager, setManager] = useState(team.manager)
   const [county, setCounty] = useState(team.county)
   const [homeGround, setHomeGround] = useState(team.homeGround)
-  const [level, setLevel] = useState<TeamProfile['level']>(team.level)
-  const [bio, setBio] = useState(team.bio)
-  const [logoUrl, setLogoUrl] = useState(team.logoUrl ?? '')
-  const [isDragOver, setIsDragOver] = useState(false)
+  const [teamPhone, setTeamPhone] = useState(team.phone ?? '')
 
   const [resultHomeTeam, setResultHomeTeam] = useState('')
   const [resultAwayTeam, setResultAwayTeam] = useState('')
@@ -258,12 +254,9 @@ export function TeamDashboardPage() {
 
   useEffect(() => {
     setTeamName(team.name)
-    setManager(team.manager)
     setCounty(team.county)
     setHomeGround(team.homeGround)
-    setLevel(team.level)
-    setBio(team.bio)
-    setLogoUrl(team.logoUrl ?? '')
+    setTeamPhone(team.phone ?? '')
   }, [team])
 
   useEffect(() => {
@@ -619,25 +612,6 @@ export function TeamDashboardPage() {
     }
   }
 
-  const handleLogoFile = (file: File | null) => {
-    if (!file) {
-      return
-    }
-
-    if (!file.type.startsWith('image/')) {
-      setGlobalError('Please upload an image file for the team logo.')
-      return
-    }
-
-    const reader = new FileReader()
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setLogoUrl(reader.result)
-      }
-    }
-    reader.readAsDataURL(file)
-  }
-
   const handleSaveTeam = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
@@ -652,12 +626,9 @@ export function TeamDashboardPage() {
     try {
       await createTeam({
         name: teamName,
-        manager,
         county,
         homeGround,
-        level,
-        bio,
-        logoUrl: logoUrl.trim() || undefined,
+        phone: teamPhone.trim() || undefined,
       })
       setOpenCreateForm(null)
       setGlobalError('')
@@ -2106,61 +2077,21 @@ export function TeamDashboardPage() {
                   )}
                   <Box component="form" onSubmit={handleSaveTeam} sx={{ display: 'grid', gap: 1.25 }}>
                     <TextField label="Team name" value={teamName} onChange={(event) => setTeamName(event.target.value)} required />
-                    <TextField label="Manager" value={manager} onChange={(event) => setManager(event.target.value)} required />
-                    <TextField select label="County / Eneo" value={county} onChange={(event) => setCounty(event.target.value)} required>
+                    <TextField select label="Region" value={county} onChange={(event) => setCounty(event.target.value)} required>
                       {KENYA_COUNTIES.map((countyName) => (
                         <MenuItem key={countyName} value={countyName}>
                           {countyName}
                         </MenuItem>
                       ))}
                     </TextField>
+                    <TextField
+                      label="Phone number"
+                      value={teamPhone}
+                      onChange={(event) => setTeamPhone(event.target.value)}
+                      placeholder="0712 345 678"
+                      helperText="Optional — the contact number for the club."
+                    />
                     <TextField label="Home ground" value={homeGround} onChange={(event) => setHomeGround(event.target.value)} required />
-                    <TextField select label="Level" value={level} onChange={(event) => setLevel(event.target.value as TeamProfile['level'])} required>
-                      <MenuItem value="Junior">Junior</MenuItem>
-                      <MenuItem value="Amateur">Amateur</MenuItem>
-                      <MenuItem value="Semi-Pro">Semi-Pro</MenuItem>
-                    </TextField>
-                    <TextField
-                      label="Team logo file (optional)"
-                      type="file"
-                      slotProps={{ inputLabel: { shrink: true }, htmlInput: { accept: 'image/*' } }}
-                      onChange={(event) => {
-                        const input = event.target as HTMLInputElement
-                        handleLogoFile(input.files?.[0] ?? null)
-                      }}
-                      helperText="Upload an image to use as the team logo."
-                    />
-                    <Box
-                      onDragOver={(event) => {
-                        event.preventDefault()
-                        setIsDragOver(true)
-                      }}
-                      onDragLeave={() => setIsDragOver(false)}
-                      onDrop={(event) => {
-                        event.preventDefault()
-                        setIsDragOver(false)
-                        handleLogoFile(event.dataTransfer.files[0] ?? null)
-                      }}
-                      sx={{
-                        border: '1px dashed',
-                        borderColor: isDragOver ? 'primary.main' : 'rgba(159,176,201,0.38)',
-                        borderRadius: 2,
-                        p: 2,
-                        textAlign: 'center',
-                        bgcolor: isDragOver ? 'rgba(76,227,163,0.08)' : 'transparent',
-                      }}
-                    >
-                      <Typography variant="body2" color="text.secondary">
-                        Or drag and drop the logo image here
-                      </Typography>
-                    </Box>
-                    <TextField
-                      label="Team logo URL (optional)"
-                      type="url"
-                      value={logoUrl}
-                      onChange={(event) => setLogoUrl(event.target.value)}
-                    />
-                    <TextField label="Bio" value={bio} onChange={(event) => setBio(event.target.value)} multiline rows={3} required />
                     <Button type="submit" variant="contained" disabled={!canCreateTeam}>
                       Save team
                     </Button>
@@ -2612,7 +2543,7 @@ export function TeamDashboardPage() {
               onClick={() => setMembersOpen(true)}
               sx={{ textTransform: 'none', fontWeight: 800 }}
             >
-              Members
+              Members &amp; invites
             </Button>
           </Stack>
         </Stack>

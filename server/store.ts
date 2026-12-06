@@ -20,7 +20,10 @@ export interface AccountRecord {
   role: string
   sport: string
   sports?: string[]
-  email: string
+  /** Email address, when the account registered with one. */
+  email?: string
+  /** Phone number (2547…), when the account registered with one. */
+  phone?: string
   password: string
   avatar?: string
   emailVerified?: boolean
@@ -28,11 +31,12 @@ export interface AccountRecord {
 
 export interface TeamPayload {
   name: string
-  manager: string
+  manager?: string
   county: string
   homeGround: string
-  level: TeamLevel
-  bio: string
+  phone?: string
+  level?: TeamLevel
+  bio?: string
   logoUrl?: string
 }
 
@@ -96,6 +100,7 @@ interface TeamDoc {
   manager: string
   county: string
   homeGround: string
+  phone?: string
   level: string
   bio: string
   logoUrl?: string
@@ -241,8 +246,9 @@ const teamSchema = new Schema(
     manager: { type: String, required: true },
     county: { type: String, required: true },
     homeGround: { type: String, required: true },
-    level: { type: String, required: true },
-    bio: { type: String, required: true },
+    phone: { type: String, required: false, default: '' },
+    level: { type: String, required: true, default: 'Amateur' },
+    bio: { type: String, required: false, default: '' },
     logoUrl: { type: String, required: false },
     ownerAccountId: { type: Schema.Types.ObjectId, required: false, ref: 'Account' },
     // Stable share link for inviting players and fans to this team.
@@ -282,6 +288,24 @@ const teamJoinRequestSchema = new Schema(
 )
 teamJoinRequestSchema.index({ teamName: 1, status: 1 })
 teamJoinRequestSchema.index({ accountId: 1, status: 1 })
+
+// Lightweight team members added from a share link: only a name, contact and
+// role — no account yet. When they register with that contact, the invite is
+// claimed automatically and their account joins the club.
+const teamMemberInviteSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true },
+    teamName: { type: String, required: true },
+    name: { type: String, required: true },
+    contact: { type: String, required: true },
+    role: { type: String, required: true, default: 'player' },
+    createdAt: { type: Date, required: true, default: Date.now },
+    linkedAccountId: { type: Schema.Types.ObjectId, required: false, ref: 'Account' },
+  },
+  { versionKey: false },
+)
+teamMemberInviteSchema.index({ teamName: 1, contact: 1 })
+teamMemberInviteSchema.index({ contact: 1 })
 
 const auditLogSchema = new Schema(
   {
@@ -373,7 +397,10 @@ const accountSchema = new Schema(
     sport: { type: String, required: true },
     // Extra sports this account plays, on top of their primary sport.
     sports: { type: [String], required: false, default: [] },
-    email: { type: String, required: true, unique: true },
+    // Accounts sign up with an email or a phone number, so both are optional
+    // individually but unique when present.
+    email: { type: String, required: false, unique: true, sparse: true },
+    phone: { type: String, required: false, unique: true, sparse: true },
     password: { type: String, required: true },
     // Data URL or remote URL for the account profile picture.
     avatar: { type: String, required: false, default: '' },
@@ -494,6 +521,8 @@ const AuthTokenModel = mongoose.models.AuthToken || mongoose.model('AuthToken', 
 const PlayerModel = mongoose.models.Player || mongoose.model('Player', playerSchema)
 const TeamJoinRequestModel =
   mongoose.models.TeamJoinRequest || mongoose.model('TeamJoinRequest', teamJoinRequestSchema)
+const TeamMemberInviteModel =
+  mongoose.models.TeamMemberInvite || mongoose.model('TeamMemberInvite', teamMemberInviteSchema)
 const FollowModel = mongoose.models.Follow || mongoose.model('Follow', followSchema)
 const RescheduleModel = mongoose.models.Reschedule || mongoose.model('Reschedule', rescheduleSchema)
 const AuditLogModel = mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema)
@@ -513,7 +542,8 @@ const toPublicAccount = (account: AccountDoc): AccountRecord => ({
   role: account.role,
   sport: account.sport,
   sports: account.sports ?? [],
-  email: account.email,
+  email: account.email ?? '',
+  phone: account.phone ?? '',
   password: account.password,
   avatar: account.avatar ?? '',
   // Missing on legacy documents → treat as verified so nobody is locked out.
@@ -1514,13 +1544,17 @@ export const store = {
   },
   setTeam: async (payload: TeamPayload, ownerAccountId: string, currentTeamName?: string) => {
     const name = payload.name.trim()
+    const owner = mongoose.isValidObjectId(ownerAccountId)
+      ? await AccountModel.findById(ownerAccountId).lean<AccountDoc | null>()
+      : null
     const update = {
       name,
-      manager: payload.manager.trim(),
+      manager: payload.manager?.trim() || owner?.name?.trim() || name,
       county: payload.county.trim(),
       homeGround: payload.homeGround.trim(),
-      level: payload.level,
-      bio: payload.bio.trim(),
+      phone: payload.phone?.trim() || '',
+      level: payload.level ?? 'Amateur',
+      bio: payload.bio?.trim() ?? '',
       logoUrl: payload.logoUrl?.trim() || undefined,
       ownerAccountId,
     }
@@ -1778,8 +1812,90 @@ export const store = {
         }
       : { status: 'not-found' as const }
   },
+  createTeamMemberInvite: async (
+    token: string,
+    name: string,
+    contact: string,
+    role: 'player' | 'fan',
+  ) => {
+    const team = await store.getTeamByInviteToken(token)
+    if (!team) {
+      return { status: 'not-found' as const }
+    }
+
+    const existing = await TeamMemberInviteModel.findOne({ teamName: team.name, contact }).lean<{
+      id: string
+    } | null>()
+    if (existing) {
+      return { status: 'duplicate' as const, teamName: team.name }
+    }
+
+    const invite = await TeamMemberInviteModel.create({
+      id: makeEntityId(),
+      teamName: team.name,
+      name,
+      contact,
+      role,
+    })
+
+    return { status: 'created' as const, invite: invite.toObject(), teamName: team.name }
+  },
+  getTeamMemberInvites: async (teamName: string) => {
+    const name = teamName.trim()
+    if (!name) {
+      return []
+    }
+    return TeamMemberInviteModel.find({
+      teamName: new RegExp(`^${escapeRegExp(name)}$`, 'i'),
+    })
+      .sort({ createdAt: -1 })
+      .lean<Array<{ id: string; teamName: string; name: string; contact: string; role: string; createdAt: string }>>()
+  },
+  removeTeamMemberInvite: async (teamName: string, inviteId: string) => {
+    const result = await TeamMemberInviteModel.deleteOne({
+      id: inviteId,
+      teamName: new RegExp(`^${escapeRegExp(teamName.trim())}$`, 'i'),
+    })
+    return result.deletedCount > 0
+  },
+  claimTeamMemberInvitesForAccount: async (accountId: string, contact: string) => {
+    const invite = await TeamMemberInviteModel.findOne({ contact }).sort({ createdAt: -1 }).lean<{
+      id: string
+      teamName: string
+      role: string
+    } | null>()
+    if (!invite) {
+      return null
+    }
+
+    const team = await TeamModel.findOne({ name: invite.teamName }).lean<TeamDoc | null>()
+    const roleLabel = invite.role === 'fan' ? 'Fan' : 'player'
+    await AccountModel.updateOne(
+      { _id: accountId },
+      {
+        $set: {
+          team: invite.teamName,
+          role: roleLabel,
+          county: team?.county ?? '',
+          homeGround: team?.homeGround ?? '',
+        },
+      },
+    )
+    await TeamMemberInviteModel.deleteMany({ contact })
+    return { teamName: invite.teamName, role: roleLabel }
+  },
   findAccountByEmail: async (email: string) => {
     const account = await AccountModel.findOne({ email: email.toLowerCase() }).lean<AccountDoc | null>()
+    return account ? toPublicAccount(account) : null
+  },
+  findAccountByContact: async (contact: string) => {
+    const value = contact.trim()
+    if (!value) {
+      return null
+    }
+    const account = value.includes('@')
+      ? await AccountModel.findOne({ email: value.toLowerCase() }).lean<AccountDoc | null>()
+      : await AccountModel.findOne({ phone: value }).lean<AccountDoc | null>()
     return account ? toPublicAccount(account) : null
   },
   findAccountById: async (id: string) => {
@@ -1791,18 +1907,22 @@ export const store = {
     return account ? toPublicAccount(account) : null
   },
   createAccount: async (payload: Omit<AccountRecord, 'id'>) => {
+    const email = payload.email?.trim().toLowerCase() ?? ''
+    const phone = payload.phone?.trim() ?? ''
     const account = await AccountModel.create({
       name: payload.name,
-      team: payload.team,
-      county: payload.county,
-      homeGround: payload.homeGround,
+      team: payload.team ?? '',
+      county: payload.county ?? '',
+      homeGround: payload.homeGround ?? '',
       role: payload.role,
       sport: payload.sport,
       sports: [payload.sport],
-      email: payload.email.toLowerCase(),
+      ...(email ? { email } : {}),
+      ...(phone ? { phone } : {}),
       password: hashPassword(payload.password),
       avatar: payload.avatar ?? '',
-      emailVerified: false,
+      // Phone-only accounts have no address to verify.
+      emailVerified: !email,
     })
 
     return toPublicAccount(account.toObject() as AccountDoc)
@@ -1902,8 +2022,11 @@ export const store = {
 
     return account ? toPublicAccount(account) : null
   },
-  authenticate: async (email: string, password: string) => {
-    const account = await AccountModel.findOne({ email: email.toLowerCase() }).lean<AccountDoc | null>()
+  authenticate: async (identifier: string, password: string) => {
+    const value = identifier.trim()
+    const account = value.includes('@')
+      ? await AccountModel.findOne({ email: value.toLowerCase() }).lean<AccountDoc | null>()
+      : await AccountModel.findOne({ phone: value }).lean<AccountDoc | null>()
     if (!account) {
       return { status: 'not-found' as const }
     }

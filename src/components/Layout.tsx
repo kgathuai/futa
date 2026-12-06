@@ -3,7 +3,6 @@ import type { ChangeEvent, FormEvent } from 'react'
 import {
   Alert,
   AppBar,
-  Avatar,
   Box,
   Button,
   Card,
@@ -49,14 +48,14 @@ import { useAppData } from '../context/AppContext'
 import { LoadingBar } from './LoadingBar'
 import { TopToast } from './TopToast'
 import type { ToastMessage } from './TopToast'
-import { KENYA_COUNTIES } from '../lib/kenyaCounties'
 import { SPORTS, isIndividualSport } from '../lib/sports'
 import { isManagementRole } from '../lib/roles'
+import { fileToAvatarDataUrl } from '../lib/avatar'
+import { validateTeamContact } from '../lib/phone'
 import { useI18n } from '../lib/i18n'
 import { useColorMode } from '../theme/ColorModeProvider'
 import type { TranslationKey } from '../lib/i18n'
 import { computeTeamStats } from '../lib/teamStats'
-import { fileToAvatarDataUrl } from '../lib/avatar'
 import { hasRecordedScore } from '../lib/matchStatus'
 
 // Social profiles shown in the footer — replace with the club's own handles.
@@ -192,21 +191,18 @@ export function Layout() {
   const [loginPassword, setLoginPassword] = useState('')
 
   const [registerName, setRegisterName] = useState('')
-  const [registerTeam, setRegisterTeam] = useState('')
-  const [registerCounty, setRegisterCounty] = useState('')
-  const [registerHomeGround, setRegisterHomeGround] = useState('')
+  const [registerContact, setRegisterContact] = useState('')
   const [registerRole, setRegisterRole] = useState('')
   const [registerSport, setRegisterSport] = useState('')
-  const [registerEmail, setRegisterEmail] = useState('')
   const [registerPassword, setRegisterPassword] = useState('')
-  const [registerAvatar, setRegisterAvatar] = useState('')
-  const [isReadingRegisterPhoto, setIsReadingRegisterPhoto] = useState(false)
+  const [registerConfirm, setRegisterConfirm] = useState('')
 
   const [loggedInUser, setLoggedInUser] = useState<string | null>(null)
   const [loggedInRole, setLoggedInRole] = useState<string | null>(null)
   const [loggedInAccountId, setLoggedInAccountId] = useState<string | null>(null)
   const [loggedInTeam, setLoggedInTeam] = useState<string | null>(null)
   const [loggedInEmail, setLoggedInEmail] = useState('')
+  const [loggedInPhone, setLoggedInPhone] = useState('')
   const [loggedInSport, setLoggedInSport] = useState('')
   const [profileCounty, setProfileCounty] = useState('')
   const [profileHomeGround, setProfileHomeGround] = useState('')
@@ -390,6 +386,7 @@ export function Layout() {
         setLoggedInAccountId(response.user.id)
         setLoggedInTeam(response.user.team)
         setLoggedInEmail(response.user.email ?? '')
+        setLoggedInPhone(response.user.phone ?? '')
         setLoggedInSport(response.user.sport ?? '')
                 setProfileCounty(response.user.county ?? '')
         setProfileHomeGround(response.user.homeGround ?? '')
@@ -423,6 +420,7 @@ export function Layout() {
       setLoggedInAccountId(response.user.id)
       setLoggedInTeam(response.user.team)
       setLoggedInEmail(response.user.email ?? '')
+      setLoggedInPhone(response.user.phone ?? '')
       setLoggedInSport(response.user.sport ?? '')
             setProfileCounty(response.user.county ?? '')
       setProfileHomeGround(response.user.homeGround ?? '')
@@ -439,97 +437,63 @@ export function Layout() {
     }
   }
 
-  const handleRegisterPhoto = async (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0]
-    event.target.value = ''
-    if (!file) {
-      return
-    }
-    if (!file.type.startsWith('image/')) {
-      setAuthMessage('Choose an image file (JPG, PNG or WebP).')
-      return
-    }
-    if (file.size > 8 * 1024 * 1024) {
-      setAuthMessage('That photo is too large. Pick one under 8 MB.')
-      return
-    }
-    setIsReadingRegisterPhoto(true)
-    try {
-      setRegisterAvatar(await fileToAvatarDataUrl(file))
-    } catch {
-      setAuthMessage('That photo could not be read. Try another image.')
-    } finally {
-      setIsReadingRegisterPhoto(false)
-    }
-  }
-
   const handleRegister = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const isReferee = registerRole === 'Referee'
-    // Individual sports (pool, tennis) do not collect team details.
-    const needsTeam = !isReferee && !isIndividualSport(registerSport)
     const safeName = registerName.trim()
-    const safeTeam = needsTeam ? registerTeam.trim() : ''
-    const safeCounty = needsTeam ? registerCounty.trim() : ''
-    const safeHomeGround = needsTeam ? registerHomeGround.trim() : ''
+    const safeContact = registerContact.trim()
     const safeRole = registerRole.trim()
     const safeSport = registerSport.trim()
-    const safeEmail = registerEmail.trim().toLowerCase()
     const safePassword = registerPassword.trim()
+    const safeConfirm = registerConfirm.trim()
 
-    if (
-      !safeName ||
-      !safeRole ||
-      !safeSport ||
-      !safeEmail ||
-      !safePassword
-    ) {
-      setAuthMessage('Add your details to create an account.')
+    if (!safeName || !safeContact || !safeRole || !safeSport || !safePassword) {
+      setAuthMessage('Fill in your name, phone or email, role, sport and password.')
       return
     }
 
-    if (safeTeam && (!safeCounty || !safeHomeGround)) {
-      setAuthMessage('Add a county and home ground for your team, or leave the team blank.')
+    const contactCheck = validateTeamContact(safeContact)
+    if (!contactCheck.ok) {
+      setAuthMessage(contactCheck.error ?? 'Enter a valid phone number or email address.')
+      return
+    }
+
+    if (safePassword.length < 6) {
+      setAuthMessage('Choose a password with at least 6 characters.')
+      return
+    }
+    if (safePassword !== safeConfirm) {
+      setAuthMessage('The two passwords do not match.')
       return
     }
 
     try {
       const response = await api.register({
         name: safeName,
-        team: safeTeam,
-        county: safeCounty,
-        homeGround: safeHomeGround,
+        contact: safeContact,
         role: safeRole,
         sport: safeSport,
-        email: safeEmail,
         password: safePassword,
-        // One optional photo, only collected for players.
-        avatar: safeRole === 'player' && registerAvatar ? registerAvatar : undefined,
       })
 
       setAuthView('login')
-      setLoginEmail(safeEmail)
+      setLoginEmail(safeContact)
       setLoginPassword('')
-      if (response.emailVerification === false) {
-        setRegisterNotice(null)
-        setAuthMessage('Account created. Please log in with your new account.')
-      } else {
-        setRegisterNotice({ email: safeEmail, sent: response.verificationEmailSent !== false })
-        setAuthMessage(
-          response.verificationEmailSent === false
-            ? 'Account created, but we could not send the verification email. Tap “Resend verification” below.'
-            : 'Account created. Check your inbox for the verification link, then log in.',
-        )
-      }
+      setRegisterNotice(null)
+      setAuthMessage(
+        response.joinedTeam
+          ? `Account created — you are now on ${response.joinedTeam}. Log in with your phone or email.`
+          : response.emailVerification === false
+            ? 'Account created. Please log in with your phone or email.'
+            : response.verificationEmailSent === false
+              ? 'Account created, but we could not send the verification email. Tap “Resend verification” below.'
+              : 'Account created. Check your inbox to verify, then log in.',
+      )
       setRegisterName('')
-      setRegisterTeam('')
-      setRegisterCounty('')
-      setRegisterHomeGround('')
+      setRegisterContact('')
       setRegisterRole('')
       setRegisterSport('')
-      setRegisterEmail('')
       setRegisterPassword('')
-      setRegisterAvatar('')
+      setRegisterConfirm('')
     } catch (error) {
       setAuthMessage(error instanceof Error ? error.message : 'Registration failed.')
     }
@@ -1382,7 +1346,7 @@ export function Layout() {
                     {loggedInUser}
                   </Typography>
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} noWrap>
-                    {loggedInEmail}
+                    {loggedInEmail || loggedInPhone}
                   </Typography>
                   <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center', mt: 0.5, flexWrap: 'wrap', rowGap: 0.4 }}>
                     <Chip
@@ -2125,11 +2089,11 @@ export function Layout() {
                 </Alert>
               )}
               <TextField
-                type="email"
-                label="Email"
+                type="text"
+                label="Email or phone"
                 value={loginEmail}
                 onChange={(event) => setLoginEmail(event.target.value)}
-                placeholder="name@email.com"
+                placeholder="07XXXXXXXX or name@email.com"
                 required
               />
               <TextField
@@ -2225,56 +2189,21 @@ export function Layout() {
                 placeholder="Your name"
                 required
               />
-              {registerRole !== 'Referee' && (
-                <>
-                  <TextField
-                    label="Team (optional)"
-                    value={registerTeam}
-                    onChange={(event) => setRegisterTeam(event.target.value)}
-                    placeholder="Team name"
-                    helperText={
-                      isIndividualSport(registerSport)
-                        ? `${registerSport} can be played individually — leave this blank if you play alone.`
-                        : 'You can add or change this later from your account.'
-                    }
-                  />
-                  <TextField
-                    select
-                    label="County / Eneo"
-                    value={registerCounty}
-                    onChange={(event) => setRegisterCounty(event.target.value)}
-                    helperText="Required if you enter a team."
-                  >
-                    {KENYA_COUNTIES.map((countyName) => (
-                      <MenuItem key={countyName} value={countyName}>
-                        {countyName}
-                      </MenuItem>
-                    ))}
-                  </TextField>
-                  <TextField
-                    label="Home ground (optional)"
-                    value={registerHomeGround}
-                    onChange={(event) => setRegisterHomeGround(event.target.value)}
-                    placeholder="e.g. Nairobi West Ground"
-                    helperText="Required if you enter a team."
-                  />
-                </>
-              )}
+              <TextField
+                label="Phone number or email"
+                value={registerContact}
+                onChange={(event) => setRegisterContact(event.target.value)}
+                placeholder="07XXXXXXXX or name@email.com"
+                helperText="You will log in with this."
+                required
+              />
               <FormControl required>
                 <InputLabel id="register-role-label">Role</InputLabel>
                 <Select
                   labelId="register-role-label"
                   value={registerRole}
                   label="Role"
-                  onChange={(event) => {
-                    const nextRole = event.target.value
-                    setRegisterRole(nextRole)
-                    if (nextRole === 'Referee') {
-                      setRegisterTeam('')
-                      setRegisterCounty('')
-                      setRegisterHomeGround('')
-                    }
-                  }}
+                  onChange={(event) => setRegisterRole(event.target.value)}
                 >
                   <MenuItem value="TM">TM</MenuItem>
                   <MenuItem value="Coach">COACH</MenuItem>
@@ -2284,52 +2213,6 @@ export function Layout() {
                   <MenuItem value="Fan">FAN</MenuItem>
                 </Select>
               </FormControl>
-              {registerRole === 'Referee' && (
-                <Typography variant="caption" color="text.secondary" sx={{ mt: -0.6 }}>
-                  Referees are not attached to a team.
-                </Typography>
-              )}
-              {registerRole === 'player' && (
-                <Stack spacing={0.8}>
-                  <Stack direction="row" spacing={1.2} sx={{ alignItems: 'center' }}>
-                    <Avatar
-                      src={registerAvatar || undefined}
-                      alt="Player photo"
-                      sx={{
-                        width: 56,
-                        height: 56,
-                        bgcolor: 'rgba(76,227,163,0.16)',
-                        color: 'primary.main',
-                        fontWeight: 800,
-                      }}
-                    >
-                      {registerName.trim().charAt(0).toUpperCase() || (
-                        <PhotoCameraRoundedIcon sx={{ fontSize: '1.2rem' }} />
-                      )}
-                    </Avatar>
-                    <Box>
-                      <Button
-                        component="label"
-                        variant="outlined"
-                        size="small"
-                        disabled={isReadingRegisterPhoto}
-                        startIcon={<PhotoCameraRoundedIcon sx={{ fontSize: '1rem' }} />}
-                      >
-                        {isReadingRegisterPhoto ? 'Reading…' : registerAvatar ? 'Change photo' : 'Upload photo'}
-                        <input hidden type="file" accept="image/*" onChange={handleRegisterPhoto} />
-                      </Button>
-                      {registerAvatar && (
-                        <Button size="small" onClick={() => setRegisterAvatar('')} sx={{ ml: 1 }}>
-                          Remove
-                        </Button>
-                      )}
-                    </Box>
-                  </Stack>
-                  <Typography variant="caption" color="text.secondary">
-                    Optional — one photo. Player photos are used in the homepage banner.
-                  </Typography>
-                </Stack>
-              )}
               <FormControl required>
                 <InputLabel id="register-sport-label">Sport</InputLabel>
                 <Select
@@ -2346,19 +2229,19 @@ export function Layout() {
                 </Select>
               </FormControl>
               <TextField
-                type="email"
-                label="Email"
-                value={registerEmail}
-                onChange={(event) => setRegisterEmail(event.target.value)}
-                placeholder="name@email.com"
-                required
-              />
-              <TextField
                 type="password"
                 label="Password"
                 value={registerPassword}
                 onChange={(event) => setRegisterPassword(event.target.value)}
                 placeholder="Create password"
+                required
+              />
+              <TextField
+                type="password"
+                label="Confirm password"
+                value={registerConfirm}
+                onChange={(event) => setRegisterConfirm(event.target.value)}
+                placeholder="Repeat password"
                 required
               />
               <Button type="submit" variant="contained" size="large">

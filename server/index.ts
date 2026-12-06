@@ -74,6 +74,7 @@ interface RequestUser {
   role: string
   team: string
   email: string
+  phone?: string
 }
 
 interface MatchWithInteractions {
@@ -218,7 +219,8 @@ const sanitizeAccount = (account: AccountRecord) => ({
   role: account.role,
   sport: account.sport,
   sports: account.sports ?? [],
-  email: account.email,
+  email: account.email ?? '',
+  phone: account.phone ?? '',
   avatar: account.avatar ?? '',
   emailVerified: account.emailVerified !== false,
 })
@@ -273,7 +275,8 @@ const getRequestUser = async (authorizationHeader: string | undefined): Promise<
     name: account.name,
     role: account.role,
     team: account.team,
-    email: account.email,
+    email: account.email ?? '',
+    phone: account.phone ?? '',
   }
 }
 
@@ -319,7 +322,10 @@ const rateLimit = (bucket: string, max: number, windowMs: number) => {
 
 const globalLimiter = rateLimit('api', 600, 60_000)
 
-const sendVerificationEmail = async (account: { id: string; name: string; email: string }) => {
+const sendVerificationEmail = async (account: { id: string; name: string; email?: string }) => {
+  if (!account.email?.trim()) {
+    return { delivered: false }
+  }
   const issued = await store.createAuthToken(account.id, 'verify', 60 * 24)
   if (!issued) {
     return { delivered: false }
@@ -2131,34 +2137,32 @@ app.delete('/api/admin/accounts/:accountId', async (req, res) => {
 })
 
 app.post('/api/auth/register', async (req, res) => {
-  const body = req.body as Partial<AccountRecord>
+  const body = req.body as {
+    name?: string
+    contact?: string
+    email?: string
+    phone?: string
+    role?: string
+    sport?: string
+    password?: string
+  }
   const name = body.name?.trim() ?? ''
-  const team = body.team?.trim() ?? ''
-  const county = body.county?.trim() ?? ''
-  const homeGround = body.homeGround?.trim() ?? ''
+  const rawContact = (body.contact ?? body.email ?? body.phone ?? '').trim()
   const role = body.role?.trim() ?? ''
   const sport = body.sport?.trim() ?? ''
-  const email = body.email?.trim().toLowerCase() ?? ''
   const password = body.password?.trim() ?? ''
-  const avatar = (body.avatar ?? '').trim()
+  const isEmail = rawContact.includes('@')
+  const email = isEmail ? rawContact.toLowerCase() : ''
+  const phone = isEmail ? '' : normalizeKenyanPhone(rawContact) ?? ''
 
-  if (!name || !role || !sport || !email || !password) {
+  if (!name || !role || !sport || !rawContact || !password) {
     res.status(400).json({ error: 'Missing required registration fields.' })
     return
   }
 
-  // One optional profile photo, stored on the account (players only).
-  if (avatar) {
-    const isRemoteUrl = /^https?:\/\//i.test(avatar)
-    const isDataUrl = /^data:image\/(png|jpeg|jpg|webp|gif);base64,[a-z0-9+/=]+$/i.test(avatar)
-    if (!isRemoteUrl && !isDataUrl) {
-      res.status(400).json({ error: 'That profile photo could not be read. Use a JPG, PNG or WebP image.' })
-      return
-    }
-    if (avatar.length > 600_000) {
-      res.status(400).json({ error: 'That profile photo is too large. Pick a smaller image.' })
-      return
-    }
+  if (isEmail ? !isEmailAddress(email) : !phone) {
+    res.status(400).json({ error: 'Enter a valid phone number or email address.' })
+    return
   }
 
   const requestedRole = normalizeRole(role)
@@ -2167,64 +2171,69 @@ app.post('/api/auth/register', async (req, res) => {
     return
   }
 
-  // Referees are not attached to a team. For everyone else the team is optional,
-  // but a team must come with a county and home ground.
-  const isReferee = requestedRole === 'referee'
-  if (!isReferee && team && (!county || !homeGround)) {
-    res.status(400).json({ error: 'County and home ground are required when a team is set.' })
-    return
-  }
-
-  const existingAccount = await store.findAccountByEmail(email)
+  const contact = isEmail ? email : phone
+  const existingAccount = await store.findAccountByContact(contact)
   if (existingAccount) {
-    res.status(409).json({ error: 'Email already registered.' })
+    res.status(409).json({ error: 'That phone number or email is already registered.' })
     return
   }
 
   const account = await store.createAccount({
     name,
-    team: isReferee ? '' : team,
-    county: isReferee || !team ? '' : county,
-    homeGround: isReferee || !team ? '' : homeGround,
+    // Team details are collected when the club is registered, not here.
+    team: '',
+    county: '',
+    homeGround: '',
     role: roleLabels[requestedRole],
     sport,
-    email,
+    email: email || undefined,
+    phone: phone || undefined,
     password,
-    avatar: avatar || undefined,
   })
+
+  // If this person was invited to a team by link, join them automatically.
+  const invitedTeam = await store
+    .claimTeamMemberInvitesForAccount(account.id, contact)
+    .catch(() => null)
+  const freshAccount = invitedTeam ? await store.findAccountById(account.id) : null
+  const resolvedAccount = freshAccount ?? account
+
   const session = await store.createSession(account.id)
 
   // Registration must succeed even if email delivery fails, so report delivery
   // rather than throwing and let the UI offer a resend.
   let verificationEmailSent = false
-  if (emailVerificationEnabled) {
-    const delivery = await sendVerificationEmail(account).catch(() => ({ delivered: false }))
+  if (emailVerificationEnabled && email) {
+    const delivery = await sendVerificationEmail(resolvedAccount).catch(() => ({ delivered: false }))
     verificationEmailSent = delivery.delivered
   } else {
-    // Verification is paused — don't leave new accounts in an unverified state.
+    // No email address, or verification paused — treat the account as verified.
     await store.markEmailVerified(account.id).catch(() => undefined)
   }
 
   res.status(201).json({
     token: session.token,
-    // While verification is paused new accounts start out verified.
-    user: { ...sanitizeAccount(account), emailVerified: emailVerificationEnabled ? account.emailVerified : true },
+    user: { ...sanitizeAccount(resolvedAccount), emailVerified: emailVerificationEnabled ? resolvedAccount.emailVerified : true },
     verificationEmailSent,
     emailVerification: emailVerificationEnabled,
+    joinedTeam: invitedTeam?.teamName ?? null,
   })
 })
 
 app.post('/api/auth/login', async (req, res) => {
   const body = req.body as Partial<AccountRecord>
-  const email = body.email?.trim().toLowerCase() ?? ''
+  const rawIdentifier = (body.email ?? (req.body as { identifier?: string }).identifier ?? '').trim()
+  const identifier = rawIdentifier.includes('@')
+    ? rawIdentifier.toLowerCase()
+    : normalizeKenyanPhone(rawIdentifier) ?? rawIdentifier
   const password = body.password?.trim() ?? ''
 
-  if (!email || !password) {
-    res.status(400).json({ error: 'Email and password are required.' })
+  if (!identifier || !password) {
+    res.status(400).json({ error: 'Email or phone number, and password, are required.' })
     return
   }
 
-  const result = await store.authenticate(email, password)
+  const result = await store.authenticate(identifier, password)
   if (result.status === 'not-found') {
     res.status(404).json({ error: 'Account not found. Please register first.' })
     return
@@ -2278,6 +2287,11 @@ app.post('/api/auth/forgot-password', rateLimit('forgot', 5, 15 * 60_000), async
 
   const issued = await store.createAuthToken(account.id, 'reset', 60)
   if (!issued) {
+    res.json(genericResponse)
+    return
+  }
+
+  if (!account.email) {
     res.json(genericResponse)
     return
   }
@@ -2510,19 +2524,25 @@ app.post('/api/team', async (req, res) => {
     return
   }
 
-  const body = req.body as Partial<TeamPayload>
-  const payload: TeamPayload = {
-    name: body.name?.trim() ?? '',
-    manager: body.manager?.trim() ?? '',
-    county: body.county?.trim() ?? '',
-    homeGround: body.homeGround?.trim() ?? '',
-    level: (body.level as TeamPayload['level']) ?? 'Amateur',
-    bio: body.bio?.trim() ?? '',
-    logoUrl: body.logoUrl?.trim() || undefined,
+  const body = req.body as Partial<TeamPayload> & { region?: string }
+  const rawPhone = body.phone?.trim() ?? ''
+  const phone = rawPhone ? normalizeKenyanPhone(rawPhone) : ''
+  if (rawPhone && !phone) {
+    res.status(400).json({ error: 'Use a Kenyan phone number (07XXXXXXXX / 01XXXXXXXX / +2547XXXXXXXX).' })
+    return
   }
 
-  if (!payload.name || !payload.manager || !payload.county || !payload.homeGround || !payload.level || !payload.bio) {
-    res.status(400).json({ error: 'Missing team fields.' })
+  const payload: TeamPayload = {
+    name: body.name?.trim() ?? '',
+    // "Region" on the form is stored as the county.
+    county: (body.county ?? body.region)?.trim() ?? '',
+    homeGround: body.homeGround?.trim() ?? '',
+    phone: phone || undefined,
+    manager: body.manager?.trim() || user.name,
+  }
+
+  if (!payload.name || !payload.county || !payload.homeGround) {
+    res.status(400).json({ error: 'Team name, region and home ground are required.' })
     return
   }
 
@@ -2675,6 +2695,75 @@ app.post('/api/team/join-requests/:requestId', async (req, res) => {
   }
 
   res.json(result)
+})
+
+// Lightweight invite link: Name + phone/email + role, added to the club at once.
+app.post('/api/teams/invite/:token/member', async (req, res) => {
+  const token = String(req.params.token ?? '').trim()
+  const body = req.body as { name?: string; contact?: string; role?: string }
+  const name = body.name?.trim() ?? ''
+  const rawContact = body.contact?.trim() ?? ''
+  const role = body.role === 'fan' ? 'fan' : 'player'
+  const isEmail = rawContact.includes('@')
+  const email = isEmail ? rawContact.toLowerCase() : ''
+  const phone = isEmail ? '' : normalizeKenyanPhone(rawContact) ?? ''
+
+  if (!name || !rawContact) {
+    res.status(400).json({ error: 'Enter a name and a phone number or email address.' })
+    return
+  }
+  if (isEmail ? !isEmailAddress(email) : !phone) {
+    res.status(400).json({ error: 'Enter a valid phone number or email address.' })
+    return
+  }
+
+  const result = await store.createTeamMemberInvite(token, name, isEmail ? email : phone, role)
+  if (result.status === 'not-found') {
+    res.status(404).json({ error: 'This team invite link is no longer valid.' })
+    return
+  }
+  if (result.status === 'duplicate') {
+    res.status(409).json({ error: `That contact is already on ${result.teamName}.` })
+    return
+  }
+
+  res.status(201).json({ invite: result.invite, teamName: result.teamName })
+})
+
+app.get('/api/team/invited-members', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+    res.status(403).json({ error: 'Only a team manager can see invited members.' })
+    return
+  }
+
+  const invites = await store.getTeamMemberInvites(user.team)
+  res.json({ invites })
+})
+
+app.delete('/api/team/invited-members/:inviteId', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+    res.status(403).json({ error: 'Only a team manager can remove invited members.' })
+    return
+  }
+
+  const inviteId = String(req.params.inviteId ?? '').trim()
+  const removed = await store.removeTeamMemberInvite(user.team, inviteId)
+  if (!removed) {
+    res.status(404).json({ error: 'That invite no longer exists.' })
+    return
+  }
+
+  res.status(204).send()
 })
 
 app.get('/api/team/members', async (req, res) => {
