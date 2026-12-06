@@ -63,7 +63,7 @@ import { hasRecordedScore } from '../lib/matchStatus'
 // Social profiles shown in the footer — replace with the club's own handles.
 const socialLinks = [
   // Support line: 0114 242 009 (Kenya) → international format for wa.me.
-  { label: 'WhatsApp', href: 'https://wa.me/254114242009?text=Hi%20Futa%20support', icon: 'whatsapp' as const },
+  { label: 'WhatsApp', href: 'https://wa.me/254114242009?text=Hi%20Kambumbu%20support', icon: 'whatsapp' as const },
   { label: 'Facebook', href: 'https://facebook.com/kambumbuke', icon: 'facebook' as const },
   { label: 'TikTok', href: 'https://tiktok.com/@kambumbuke', icon: 'tiktok' as const },
   { label: 'X', href: 'https://x.com/kambumbuke', icon: 'x' as const },
@@ -2597,7 +2597,7 @@ export function Layout() {
 
           <Stack
             component="nav"
-            aria-label="Futa on social media"
+            aria-label="Kambumbu on social media"
             direction="row"
             spacing={0.4}
             sx={{ alignItems: 'center' }}
@@ -2609,7 +2609,7 @@ export function Layout() {
                 href={social.href}
                 target="_blank"
                 rel="noopener noreferrer"
-                aria-label={`Futa on ${social.label}`}
+                aria-label={`Kambumbu on ${social.label}`}
                 size="small"
                 sx={{
                   color: 'text.secondary',

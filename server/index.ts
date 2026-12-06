@@ -477,7 +477,7 @@ app.post('/api/matches', async (req, res) => {
   if (body.referee?.trim()) {
     const registered = await findRefereeByName(body.referee)
     if (!registered) {
-      res.status(400).json({ error: 'That referee is not registered in Futa. Pick a registered referee.' })
+      res.status(400).json({ error: 'That referee is not registered on Kambumbu. Pick a registered referee.' })
       return
     }
   }
@@ -1398,7 +1398,7 @@ app.post('/api/friendlies', async (req, res) => {
     const registered = await findRefereeByName(body.referee)
     if (!registered) {
       res.status(400).json({
-        error: 'That referee is not registered in Futa. Pick a registered referee.',
+        error: 'That referee is not registered on Kambumbu. Pick a registered referee.',
       })
       return
     }
@@ -2285,7 +2285,7 @@ app.post('/api/auth/forgot-password', rateLimit('forgot', 5, 15 * 60_000), async
   const link = buildLink('/reset-password', issued.token)
   const delivery = await sendEmail({
     to: account.email,
-    subject: 'Reset your Futa password',
+    subject: 'Reset your Kambumbu password',
     text: `Hi ${account.name || 'there'},
 
 Use this link within the next hour to choose a new password:

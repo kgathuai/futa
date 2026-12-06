@@ -83,7 +83,7 @@ export function AccountTokenPage({ mode }: { mode: 'reset' | 'verify' }) {
           <Typography sx={{ color: 'text.secondary', fontSize: '0.82rem', mb: 2 }}>
             {mode === 'reset'
               ? 'Pick a password with at least 6 characters. Every other session will be signed out.'
-              : 'Confirming the email address attached to your Futa account.'}
+              : 'Confirming the email address attached to your Kambumbu account.'}
           </Typography>
 
           {!token && (

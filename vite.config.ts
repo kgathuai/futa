@@ -13,17 +13,35 @@ export default defineConfig(({ mode }) => {
       react(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['favicon.svg', 'pwa-icon.svg'],
+        includeAssets: ['favicon.svg', 'pwa-icon.svg', 'apple-touch-icon.png'],
         manifest: {
-          name: 'Futa Football Community',
-          short_name: 'Futa',
+          name: 'Kambumbu — Local Sport Community',
+          short_name: 'Kambumbu',
           description:
-            'PWA for announcing local football matches, requesting friendlies, chatting, and reporting results.',
-          theme_color: '#0a7a5f',
-          background_color: '#f4efe7',
+            'Kambumbu connects teams, players and fans: find an opponent, book a friendly, run a tournament and keep every result in one place.',
+          theme_color: '#0a2a20',
+          background_color: '#071a14',
           display: 'standalone',
           start_url: '/',
           icons: [
+            {
+              src: '/pwa-192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
             {
               src: '/pwa-icon.svg',
               sizes: 'any',

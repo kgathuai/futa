@@ -897,7 +897,7 @@ export function TournamentsPage() {
                     {...params}
                     label="Teams taking part (optional)"
                     placeholder="Search registered teams"
-                    helperText="Only teams already registered in Futa can be added."
+                    helperText="Only teams already registered on Kambumbu can be added."
                   />
                 )}
               />

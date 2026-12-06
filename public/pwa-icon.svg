@@ -1,12 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Futa App Icon">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Kambumbu app icon">
   <defs>
-    <linearGradient id="g" x1="0" x2="1" y1="0" y2="1">
-      <stop offset="0%" stop-color="#0a7a5f" />
-      <stop offset="100%" stop-color="#075847" />
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#12452f"/>
+      <stop offset="55%" stop-color="#0a2a20"/>
+      <stop offset="100%" stop-color="#071a14"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.3" cy="0.15" r="0.9">
+      <stop offset="0%" stop-color="#2ed598" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#2ed598" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#2ed598"/>
+      <stop offset="100%" stop-color="#7cf7c4"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="120" fill="url(#g)" />
-  <circle cx="256" cy="256" r="124" fill="#ffffff" opacity="0.95" />
-  <path d="M144 256c0-62 50-112 112-112s112 50 112 112-50 112-112 112-112-50-112-112z" fill="none" stroke="#0a7a5f" stroke-width="26"/>
-  <path d="M183 192l73 64 72-64" fill="none" stroke="#0a7a5f" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <path d="M198 152 L256 100 L314 152" fill="none" stroke="url(#accent)" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="256" y="396" text-anchor="middle" font-family="Helvetica, Arial, sans-serif" font-size="300" font-weight="700" letter-spacing="-12" fill="#f4fff9">k</text>
 </svg>
