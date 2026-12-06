@@ -195,7 +195,7 @@ export const api = {
     inviteToken: string,
     payload: { name: string; contact: string; role: 'player' | 'fan' },
   ) =>
-    request<{ invite: TeamMemberInvite; teamName: string }>(`/api/teams/invite/${inviteToken}/member`, {
+    request<{ invite?: TeamMemberInvite; teamName: string; linked?: boolean }>(`/api/teams/invite/${inviteToken}/member`, {
       method: 'POST',
       body: payload,
     }),

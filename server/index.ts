@@ -2726,6 +2726,14 @@ app.post('/api/teams/invite/:token/member', async (req, res) => {
     res.status(409).json({ error: `That contact is already on ${result.teamName}.` })
     return
   }
+  if (result.status === 'member') {
+    res.status(409).json({ error: `You are already on ${result.teamName}.` })
+    return
+  }
+  if (result.status === 'linked') {
+    res.status(201).json({ teamName: result.teamName, linked: true })
+    return
+  }
 
   res.status(201).json({ invite: result.invite, teamName: result.teamName })
 })

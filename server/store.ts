@@ -1830,6 +1830,30 @@ export const store = {
       return { status: 'duplicate' as const, teamName: team.name }
     }
 
+    // Someone who already has an account joins immediately with the chosen role.
+    const account = await AccountModel.findOne(
+      contact.includes('@')
+        ? { email: contact.toLowerCase() }
+        : { phone: contact },
+    ).lean<AccountDoc | null>()
+    if (account) {
+      if ((account.team ?? '').trim().toLowerCase() === team.name.trim().toLowerCase()) {
+        return { status: 'member' as const, teamName: team.name }
+      }
+      await AccountModel.updateOne(
+        { _id: account._id },
+        {
+          $set: {
+            team: team.name,
+            role: role === 'fan' ? 'Fan' : 'player',
+            county: team.county ?? '',
+            homeGround: team.homeGround ?? '',
+          },
+        },
+      )
+      return { status: 'linked' as const, teamName: team.name }
+    }
+
     const invite = await TeamMemberInviteModel.create({
       id: makeEntityId(),
       teamName: team.name,
