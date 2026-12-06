@@ -220,6 +220,7 @@ export function Layout() {
   const [sportStats, setSportStats] = useState<{ played: number; wins: number; draws: number; losses: number; next: { opponent: string; when: string; venue: string } | null } | null>(null)
   const [isSavingAvatar, setIsSavingAvatar] = useState(false)
   const avatarInputRef = useRef<HTMLInputElement | null>(null)
+  const [avatarMenuAnchor, setAvatarMenuAnchor] = useState<HTMLElement | null>(null)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [friendlyResponses, setFriendlyResponses] = useState<Record<string, 'accepted' | 'declined'>>({})
   const [isApiLoading, setIsApiLoading] = useState(false)
@@ -1330,7 +1331,12 @@ export function Layout() {
           {loggedInUser ? (
             <>
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 1.2 }}>
-                <Box sx={{ position: 'relative', flexShrink: 0 }}>
+                <IconButton
+                  onClick={(event) => setAvatarMenuAnchor(event.currentTarget)}
+                  aria-label="Profile photo options"
+                  disabled={isSavingAvatar}
+                  sx={{ position: 'relative', flexShrink: 0, p: 0, overflow: 'visible' }}
+                >
                   <Box
                     sx={{
                       width: 66,
@@ -1354,26 +1360,25 @@ export function Layout() {
                       <AccountCircleRoundedIcon sx={{ fontSize: 44, color: 'rgba(159,176,201,0.55)' }} />
                     )}
                   </Box>
-                  <IconButton
-                    size="small"
-                    onClick={() => avatarInputRef.current?.click()}
-                    aria-label="Change profile picture"
-                    disabled={isSavingAvatar}
+                  <Box
+                    aria-hidden
                     sx={{
                       position: 'absolute',
                       right: -4,
                       bottom: -4,
                       width: 26,
                       height: 26,
+                      borderRadius: '50%',
+                      display: 'grid',
+                      placeItems: 'center',
                       bgcolor: 'primary.main',
                       color: '#07111f',
                       border: '2px solid #0d1524',
-                      '&:hover': { bgcolor: 'primary.dark' },
                     }}
                   >
                     <PhotoCameraRoundedIcon sx={{ fontSize: 14 }} />
-                  </IconButton>
-                </Box>
+                  </Box>
+                </IconButton>
                 <Box sx={{ minWidth: 0, flex: 1 }}>
                   <Typography sx={{ fontWeight: 800, fontSize: '1.02rem', lineHeight: 1.15 }} noWrap>
                     {loggedInUser}
@@ -1460,6 +1465,37 @@ export function Layout() {
                   Verify your email to secure your account.
                 </Alert>
               )}
+
+              <Menu
+                anchorEl={avatarMenuAnchor}
+                open={Boolean(avatarMenuAnchor)}
+                onClose={() => setAvatarMenuAnchor(null)}
+                anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+              >
+                <MenuItem
+                  onClick={() => {
+                    setAvatarMenuAnchor(null)
+                    avatarInputRef.current?.click()
+                  }}
+                  disabled={isSavingAvatar}
+                  sx={{ fontSize: '0.82rem' }}
+                >
+                  {isSavingAvatar ? 'Saving…' : profileAvatar ? 'Change photo' : 'Add photo'}
+                </MenuItem>
+                {profileAvatar && (
+                  <MenuItem
+                    onClick={() => {
+                      setAvatarMenuAnchor(null)
+                      void handleRemoveAvatar()
+                    }}
+                    disabled={isSavingAvatar}
+                    sx={{ fontSize: '0.82rem' }}
+                  >
+                    Remove photo
+                  </MenuItem>
+                )}
+              </Menu>
 
               <input
                 ref={avatarInputRef}
@@ -1584,27 +1620,7 @@ export function Layout() {
                 <Button
                   size="small"
                   variant="outlined"
-                  onClick={() => avatarInputRef.current?.click()}
-                  disabled={isSavingAvatar}
-                >
-                  {isSavingAvatar ? 'Saving…' : profileAvatar ? 'Change photo' : 'Add photo'}
-                </Button>
-                {profileAvatar && (
-                  <Button
-                    size="small"
-                    variant="text"
-                    color="inherit"
-                    onClick={handleRemoveAvatar}
-                    disabled={isSavingAvatar}
-                  >
-                    Remove
-                  </Button>
-                )}
-                <Button
-                  size="small"
-                  variant="outlined"
                   onClick={() => setIsBannerStudioOpen(true)}
-                  sx={{ ml: 'auto' }}
                 >
                   Create banner
                 </Button>
