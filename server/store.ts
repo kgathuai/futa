@@ -906,6 +906,28 @@ const createNotification = async (payload: {
 
 let isConnected = false
 
+/**
+ * Accounts may sign up with an email OR a phone number, so both columns need a
+ * sparse unique index. Older databases still have a non-sparse email index,
+ * which lets only one email-less account exist — repair it on boot.
+ */
+const ensureAccountContactIndexes = async () => {
+  try {
+    const indexes = await AccountModel.collection.indexes()
+    const emailIndex = indexes.find((index) => index.name === 'email_1')
+    if (emailIndex && !emailIndex.sparse) {
+      await AccountModel.collection.dropIndex('email_1')
+      await AccountModel.collection.createIndex(
+        { email: 1 },
+        { unique: true, sparse: true, name: 'email_1' },
+      )
+      console.log('[db] rebuilt accounts email index as sparse unique')
+    }
+  } catch (error) {
+    console.warn('[db] could not verify the accounts email index:', error instanceof Error ? error.message : error)
+  }
+}
+
 export const connectDatabase = async (mongoUri: string) => {
   if (isConnected) {
     return
@@ -914,6 +936,7 @@ export const connectDatabase = async (mongoUri: string) => {
   // Fail fast so a bad IP allow-list surfaces in seconds, not after 30s.
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 8000 })
   isConnected = true
+  await ensureAccountContactIndexes()
 }
 
 const createMatchFromFriendlyRequest = async (request: FriendlyRequestRecord, ownerAccountId: string) =>
