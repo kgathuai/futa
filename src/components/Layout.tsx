@@ -48,7 +48,6 @@ import type { FriendlyRequest, MatchAnnouncement, NotificationItem } from '../ty
 import { useAppData } from '../context/AppContext'
 import { LoadingBar } from './LoadingBar'
 import { TopToast } from './TopToast'
-import { BannerStudioDialog } from './BannerStudioDialog'
 import type { ToastMessage } from './TopToast'
 import { KENYA_COUNTIES } from '../lib/kenyaCounties'
 import { SPORTS, isIndividualSport } from '../lib/sports'
@@ -152,7 +151,6 @@ export function Layout() {
   const [authView, setAuthView] = useState<'login' | 'register' | 'forgot'>('login')
   const [authMessage, setAuthMessage] = useState('')
   const [toast, setToast] = useState<ToastMessage | null>(null)
-  const [isBannerStudioOpen, setIsBannerStudioOpen] = useState(false)
   const [friendInviteLink, setFriendInviteLink] = useState<string | null>(null)
   const [friendInviteCopied, setFriendInviteCopied] = useState(false)
   const [forgotEmail, setForgotEmail] = useState('')
@@ -1620,13 +1618,6 @@ export function Layout() {
                 <Button
                   size="small"
                   variant="outlined"
-                  onClick={() => setIsBannerStudioOpen(true)}
-                >
-                  Create banner
-                </Button>
-                <Button
-                  size="small"
-                  variant="outlined"
                   onClick={() => {
                     const link = `${window.location.origin}/join?from=${encodeURIComponent(loggedInUser ?? '')}`
                     setFriendInviteLink(link)
@@ -2649,15 +2640,6 @@ export function Layout() {
           </Stack>
         </Container>
       </Box>
-
-      <BannerStudioDialog
-        open={isBannerStudioOpen}
-        onClose={() => setIsBannerStudioOpen(false)}
-        name={loggedInUser ?? 'Player'}
-        team={loggedInTeam ?? ''}
-        sport={activeSport || profileSports[0] || ''}
-        avatar={profileAvatar || undefined}
-      />
 
       <Dialog
         open={Boolean(friendInviteLink)}
