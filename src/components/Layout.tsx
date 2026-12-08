@@ -441,6 +441,7 @@ export function Layout() {
     event.preventDefault()
     const safeName = registerName.trim()
     const safeContact = registerContact.trim()
+    const email = safeContact.includes('@') ? safeContact.toLowerCase() : ''
     const safeRole = registerRole.trim()
     const safeSport = registerSport.trim()
     const safePassword = registerPassword.trim()
@@ -475,19 +476,45 @@ export function Layout() {
         password: safePassword,
       })
 
-      setAuthView('login')
-      setLoginEmail(safeContact)
-      setLoginPassword('')
-      setRegisterNotice(null)
-      setAuthMessage(
-        response.joinedTeam
-          ? `Account created — you are now on ${response.joinedTeam}. Log in with your phone or email.`
-          : response.emailVerification === false
-            ? 'Account created. Please log in with your phone or email.'
-            : response.verificationEmailSent === false
-              ? 'Account created, but we could not send the verification email. Tap “Resend verification” below.'
-              : 'Account created. Check your inbox to verify, then log in.',
-      )
+      // Sign the new account in right away when verification is paused, then
+      // take them to the home page. With verification on, they log in first.
+      if (response.emailVerification === false) {
+        const user = response.user
+        api.setToken(response.token)
+        setLoggedInUser(user.name || user.email || user.phone || 'Player')
+        setLoggedInRole(user.role)
+        setLoggedInAccountId(user.id)
+        setLoggedInTeam(user.team)
+        setLoggedInEmail(user.email ?? '')
+        setLoggedInPhone(user.phone ?? '')
+        setLoggedInSport(user.sport ?? '')
+        setProfileCounty(user.county ?? '')
+        setProfileHomeGround(user.homeGround ?? '')
+        setProfileAvatar(user.avatar ?? '')
+        setProfileSports(user.sports ?? [])
+        setEmailVerified(user.emailVerified !== false)
+        void refreshTeam()
+        setIsAuthOpen(false)
+        setRegisterNotice(null)
+        setToast({
+          message: response.joinedTeam
+            ? `Welcome! You're now on ${response.joinedTeam}.`
+            : 'Account created. Welcome to Kambumbu!',
+          severity: 'success',
+        })
+        navigate('/')
+        window.scrollTo({ top: 0, behavior: 'smooth' })
+      } else {
+        setAuthView('login')
+        setLoginEmail(safeContact)
+        setLoginPassword('')
+        setRegisterNotice({ email: email ? safeContact : '', sent: response.verificationEmailSent !== false })
+        setAuthMessage(
+          response.verificationEmailSent === false
+            ? 'Account created, but we could not send the verification email. Tap “Resend verification” below.'
+            : 'Account created. Check your inbox to verify, then log in.',
+        )
+      }
       setRegisterName('')
       setRegisterContact('')
       setRegisterRole('')

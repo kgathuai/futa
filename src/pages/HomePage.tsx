@@ -484,7 +484,13 @@ export function HomePage() {
                 teamOptions={teamOptions}
                 groundOptions={groundOptions}
                 refereeOptions={refereeOptions}
-                onCreated={(created) => updateMatch(created)}
+                onCreated={(created) => {
+                  updateMatch(created)
+                  setShowAnnounceForm(false)
+                  setEngagementMessage('Match created.')
+                  navigate('/')
+                  window.scrollTo({ top: 0, behavior: 'smooth' })
+                }}
               />
           </CardContent>
         </Card>
