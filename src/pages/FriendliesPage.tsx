@@ -525,7 +525,7 @@ export function FriendliesPage() {
                 }}
                 helperText={intraSquad ? undefined : 'The friendly will be played in this sport.'}
               >
-                {['Football', 'Handball', 'Volleyball', 'Basketball', 'Rugby', 'Tennis', 'Paddle Tennis', 'Table Tennis', 'Pool Table', 'Darts', 'Golf', 'Chess', 'Fifa'].map((name) => (
+                {['Football', 'Handball', 'Volleyball', 'Basketball', 'Rugby', 'Tennis', 'Paddle Tennis', 'Table Tennis', 'Pool Table'].map((name) => (
                   <MenuItem key={name} value={name}>
                     {name}
                   </MenuItem>
@@ -581,19 +581,7 @@ export function FriendliesPage() {
                 required
                 slotProps={{ inputLabel: { shrink: true } }}
               />
-              {friendlySport === 'Fifa' ? (
-                <TextField
-                  select
-                  label="Venue"
-                  value={location}
-                  onChange={(event) => setLocation(event.target.value)}
-                  helperText="Fifa matches are played online or in person."
-                  required
-                >
-                  <MenuItem value="Online">Online</MenuItem>
-                  <MenuItem value="Offline">Offline</MenuItem>
-                </TextField>
-              ) : isIndividualFriendly ? (
+              {isIndividualFriendly ? (
                 <TextField
                   label="Venue"
                   value={location}

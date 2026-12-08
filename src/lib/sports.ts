@@ -8,10 +8,6 @@ export const SPORTS = [
   'Paddle Tennis',
   'Table Tennis',
   'Pool Table',
-  'Darts',
-  'Golf',
-  'Chess',
-  'Fifa',
 ] as const
 
 export type Sport = (typeof SPORTS)[number]
@@ -20,7 +16,7 @@ export type Sport = (typeof SPORTS)[number]
 export const SPORT_FILTERS = ['All sports', ...SPORTS] as const
 
 /** Sports that can be played by an individual rather than a team. */
-export const INDIVIDUAL_SPORTS: Sport[] = ['Tennis', 'Table Tennis', 'Pool Table', 'Darts', 'Golf', 'Chess', 'Fifa']
+export const INDIVIDUAL_SPORTS: Sport[] = ['Tennis', 'Table Tennis', 'Pool Table']
 
 export const isIndividualSport = (sport: string | null | undefined) =>
   INDIVIDUAL_SPORTS.includes((sport ?? '').trim() as Sport)

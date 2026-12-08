@@ -109,10 +109,6 @@ export interface MatchAnnouncement {
     | 'Paddle Tennis'
     | 'Table Tennis'
     | 'Pool Table'
-    | 'Darts'
-    | 'Golf'
-    | 'Chess'
-    | 'Fifa'
   createdByTeam?: string
   createdByAccountId?: string
   /** Registered referee assigned to the match, if any. */

@@ -178,20 +178,13 @@ export function MatchForm({
         ))}
       </TextField>
 
-      {sport === 'Fifa' ? (
-        <TextField select label="Venue" value={venue} onChange={(event) => setVenue(event.target.value)} required>
-          <MenuItem value="Online">Online</MenuItem>
-          <MenuItem value="Offline">Offline</MenuItem>
-        </TextField>
-      ) : (
-        <TextField select label="Venue" value={venue} onChange={(event) => setVenue(event.target.value)} required>
-          {groundOptions.map((ground) => (
-            <MenuItem key={ground} value={ground}>
-              {ground}
-            </MenuItem>
-          ))}
-        </TextField>
-      )}
+      <TextField select label="Venue" value={venue} onChange={(event) => setVenue(event.target.value)} required>
+        {groundOptions.map((ground) => (
+          <MenuItem key={ground} value={ground}>
+            {ground}
+          </MenuItem>
+        ))}
+      </TextField>
 
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2}>
         <TextField
@@ -251,7 +244,7 @@ export function MatchForm({
           required
           fullWidth
         >
-          {['Football', 'Handball', 'Volleyball', 'Basketball', 'Rugby', 'Tennis', 'Paddle Tennis', 'Table Tennis', 'Pool Table', 'Darts', 'Golf', 'Chess', 'Fifa'].map((name) => (
+          {['Football', 'Handball', 'Volleyball', 'Basketball', 'Rugby', 'Tennis', 'Paddle Tennis', 'Table Tennis', 'Pool Table'].map((name) => (
             <MenuItem key={name} value={name}>
               {name}
             </MenuItem>

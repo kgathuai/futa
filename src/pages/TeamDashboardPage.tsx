@@ -46,7 +46,7 @@ interface GoalDraft {
   assist: string
 }
 
-const sports: MatchAnnouncement['sport'][] = ['Football', 'Handball', 'Volleyball', 'Basketball', 'Rugby', 'Tennis', 'Paddle Tennis', 'Table Tennis', 'Pool Table', 'Darts', 'Golf', 'Chess', 'Fifa']
+const sports: MatchAnnouncement['sport'][] = ['Football', 'Handball', 'Volleyball', 'Basketball', 'Rugby', 'Tennis', 'Paddle Tennis', 'Table Tennis', 'Pool Table']
 const bookingsPageSize = 5
 
 const formatPeriod = (startDate: string, endDate: string) => {
@@ -1904,7 +1904,7 @@ export function TeamDashboardPage() {
                     onChange={(event) => setFriendlySport(event.target.value)}
                     helperText="The friendly will be played in this sport."
                   >
-                    {['Football', 'Handball', 'Volleyball', 'Basketball', 'Rugby', 'Tennis', 'Paddle Tennis', 'Table Tennis', 'Pool Table', 'Darts', 'Golf', 'Chess', 'Fifa'].map((name) => (
+                    {['Football', 'Handball', 'Volleyball', 'Basketball', 'Rugby', 'Tennis', 'Paddle Tennis', 'Table Tennis', 'Pool Table'].map((name) => (
                       <MenuItem key={name} value={name}>
                         {name}
                       </MenuItem>
@@ -2001,19 +2001,7 @@ export function TeamDashboardPage() {
                       helperText={RACE_TO_HINT}
                     />
                   )}
-                  {friendlySport === 'Fifa' ? (
-                    <TextField
-                      select
-                      label="Venue"
-                      value={friendlyLocation}
-                      onChange={(event) => setFriendlyLocation(event.target.value)}
-                      helperText="Fifa matches are played online or in person."
-                      required
-                    >
-                      <MenuItem value="Online">Online</MenuItem>
-                      <MenuItem value="Offline">Offline</MenuItem>
-                    </TextField>
-                  ) : isIndividualSport(friendlySport) ? (
+                  {isIndividualSport(friendlySport) ? (
                     <TextField
                       label="Venue"
                       value={friendlyLocation}
