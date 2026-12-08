@@ -142,7 +142,7 @@ export function Layout() {
   const location = useLocation()
   const navigate = useNavigate()
   const scrollToTop = () => window.scrollTo({ top: 0, behavior: 'smooth' })
-  const { refreshTeam, matches, team, friendlies } = useAppData()
+  const { refreshTeam, matches, team, friendlies, updateMatch } = useAppData()
   const currentYear = new Date().getFullYear()
   const { language, setLanguage, t } = useI18n()
   const { mode, toggleMode } = useColorMode()
@@ -218,6 +218,10 @@ export function Layout() {
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [friendlyResponses, setFriendlyResponses] = useState<Record<string, 'accepted' | 'declined'>>({})
   const [matchInviteResponses, setMatchInviteResponses] = useState<Record<string, 'accepted' | 'declined'>>({})
+  const [rescheduleInviteId, setRescheduleInviteId] = useState<string | null>(null)
+  const [rescheduleInviteKickoff, setRescheduleInviteKickoff] = useState('')
+  const [rescheduleInviteError, setRescheduleInviteError] = useState('')
+  const [isReschedulingInvite, setIsReschedulingInvite] = useState(false)
   const [isApiLoading, setIsApiLoading] = useState(false)
 
   const myTeamName = (loggedInTeam ?? '').trim()
@@ -876,6 +880,52 @@ export function Layout() {
     ...(canAccessAdmin ? [{ to: '/admin', key: 'admin' as TranslationKey }] : []),
     ...links,
   ]
+
+  const openInviteReschedule = (matchId: string, kickoff: string) => {
+    const date = new Date(kickoff)
+    setRescheduleInviteId(matchId)
+    setRescheduleInviteKickoff(
+      Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 16) : '',
+    )
+    setRescheduleInviteError('')
+  }
+
+  const handleRescheduleInvite = async () => {
+    if (!rescheduleInviteId) {
+      return
+    }
+    const token = api.getToken()
+    if (!token) {
+      setRescheduleInviteError('Please log in again.')
+      return
+    }
+    if (!rescheduleInviteKickoff || new Date(rescheduleInviteKickoff).getTime() <= Date.now()) {
+      setRescheduleInviteError('Pick a future date and time.')
+      return
+    }
+
+    setIsReschedulingInvite(true)
+    setRescheduleInviteError('')
+    try {
+      const updated = await api.updateMatchDetails(
+        rescheduleInviteId,
+        { kickoff: new Date(rescheduleInviteKickoff).toISOString() },
+        token,
+      )
+      updateMatch(updated)
+      setRescheduleInviteId(null)
+      setToast({
+        message: 'New date sent — confirm the fixture once the time works for you.',
+        severity: 'success',
+      })
+    } catch (error) {
+      setRescheduleInviteError(
+        error instanceof Error ? error.message : 'Could not reschedule that fixture.',
+      )
+    } finally {
+      setIsReschedulingInvite(false)
+    }
+  }
 
   const respondToMatchInvite = async (matchId: string, decision: 'accept' | 'decline') => {
     const token = api.getToken()
@@ -2384,24 +2434,38 @@ export function Layout() {
                       )
                     }
                     return (
-                      <Stack direction="row" spacing={0.8} sx={{ mt: 0.9 }} onClick={(event) => event.stopPropagation()}>
-                        <Button
-                          size="small"
-                          variant="contained"
-                          sx={{ fontSize: '0.66rem', py: 0.2, px: 1 }}
-                          onClick={() => void respondToMatchInvite(match.id, 'accept')}
-                        >
-                          Accept fixture
-                        </Button>
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          color="inherit"
-                          sx={{ fontSize: '0.66rem', py: 0.2, px: 1 }}
-                          onClick={() => void respondToMatchInvite(match.id, 'decline')}
-                        >
-                          Decline
-                        </Button>
+                      <Stack spacing={0.7} sx={{ mt: 0.9 }} onClick={(event) => event.stopPropagation()}>
+                        <Typography sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>
+                          Proposed: {new Date(match.kickoff).toLocaleString()} · {match.venue}
+                        </Typography>
+                        <Stack direction="row" spacing={0.8}>
+                          <Button
+                            size="small"
+                            variant="contained"
+                            sx={{ fontSize: '0.66rem', py: 0.2, px: 1 }}
+                            onClick={() => void respondToMatchInvite(match.id, 'accept')}
+                          >
+                            Accept fixture
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="inherit"
+                            sx={{ fontSize: '0.66rem', py: 0.2, px: 1 }}
+                            onClick={() => openInviteReschedule(match.id, match.kickoff)}
+                          >
+                            Reschedule
+                          </Button>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            color="inherit"
+                            sx={{ fontSize: '0.66rem', py: 0.2, px: 1 }}
+                            onClick={() => void respondToMatchInvite(match.id, 'decline')}
+                          >
+                            Decline
+                          </Button>
+                        </Stack>
                       </Stack>
                     )
                   })()}
@@ -2631,6 +2695,51 @@ export function Layout() {
           </Stack>
         </Container>
       </Box>
+
+      <Dialog
+        open={Boolean(rescheduleInviteId)}
+        onClose={() => setRescheduleInviteId(null)}
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle sx={{ fontSize: '0.95rem', fontWeight: 800 }}>Reschedule fixture</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.3} sx={{ mt: 0.5 }}>
+            <TextField
+              label="New date & time"
+              type="datetime-local"
+              size="small"
+              value={rescheduleInviteKickoff}
+              onChange={(event) => setRescheduleInviteKickoff(event.target.value)}
+              slotProps={{
+                inputLabel: { shrink: true },
+                htmlInput: { min: new Date().toISOString().slice(0, 16) },
+              }}
+            />
+            <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary' }}>
+              Sending a new date keeps the fixture pending — confirm it once the time works for your team.
+            </Typography>
+            {rescheduleInviteError && (
+              <Alert severity="error" sx={{ fontSize: '0.74rem', py: 0.3 }}>
+                {rescheduleInviteError}
+              </Alert>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button size="small" onClick={() => setRescheduleInviteId(null)}>
+            Cancel
+          </Button>
+          <Button
+            size="small"
+            variant="contained"
+            onClick={() => void handleRescheduleInvite()}
+            disabled={isReschedulingInvite}
+          >
+            {isReschedulingInvite ? 'Sending…' : 'Send new date'}
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog
         open={Boolean(friendInviteLink)}
