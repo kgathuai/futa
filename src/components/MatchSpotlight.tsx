@@ -57,6 +57,10 @@ export function MatchSpotlight({
   const live: MatchAnnouncement[] = []
   const upcoming: MatchAnnouncement[] = []
   for (const match of matches) {
+    // Unconfirmed invitations are not fixtures yet — keep them out of the hero.
+    if (match.status === 'pending' || match.status === 'declined') {
+      continue
+    }
     const status = getMatchRuntimeStatus(
       match.kickoff,
       match.durationMinutes,

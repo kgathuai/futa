@@ -1065,6 +1065,27 @@ export function TeamDashboardPage() {
     setOpenCreateForm((prev) => (prev === key ? null : key))
   }
 
+  const handleMatchInvite = async (match: MatchAnnouncement, decision: 'accept' | 'decline') => {
+    const token = api.getToken()
+    if (!token) {
+      setGlobalError('Please log in again.')
+      return
+    }
+
+    try {
+      await api.respondToMatchInvite(match.id, decision, token)
+      setGlobalError('')
+      setGlobalMessage(
+        decision === 'accept'
+          ? `Fixture accepted — ${match.homeTeam} vs ${match.awayTeam} is now scheduled.`
+          : 'Fixture declined.',
+      )
+      await loadMyMatches()
+    } catch (error) {
+      setGlobalError(error instanceof Error ? error.message : 'Could not answer the invitation.')
+    }
+  }
+
   const renderManagedMatchCard = (match: MatchAnnouncement) => {
     const kickoffTime = new Date(match.kickoff)
     const hasStarted = Number.isFinite(kickoffTime.getTime()) && kickoffTime.getTime() <= Date.now()
@@ -1076,7 +1097,9 @@ export function TeamDashboardPage() {
     const canUpdateScore = Boolean(
       loggedInTeam &&
         (match.homeTeam === loggedInTeam || match.awayTeam === loggedInTeam) &&
-        canCreateMatches,
+        canCreateMatches &&
+        match.status !== 'pending' &&
+        match.status !== 'declined',
     )
     const goalsForMatch = editingGoalsByMatchId[match.id] ?? []
     const hasScore = match.homeScore !== undefined && match.awayScore !== undefined
@@ -1087,7 +1110,18 @@ export function TeamDashboardPage() {
       return { bg: 'rgba(100,120,160,0.2)', text: '#6478a0', border: 'rgba(100,120,160,0.5)' }
     }
 
-    const statusColors = getStatusChipColor(runtimeStatus)
+    const isPendingInvite = match.status === 'pending'
+    const isDeclinedInvite = match.status === 'declined'
+    const statusLabel = isPendingInvite
+      ? 'AWAITING REPLY'
+      : isDeclinedInvite
+        ? 'DECLINED'
+        : getMatchStatusLabel(runtimeStatus).toUpperCase()
+    const statusColors = isPendingInvite
+      ? { bg: 'rgba(244,184,79,0.2)', text: '#f4b84f', border: 'rgba(244,184,79,0.5)' }
+      : isDeclinedInvite
+        ? { bg: 'rgba(241,111,119,0.2)', text: '#f16f77', border: 'rgba(241,111,119,0.5)' }
+        : getStatusChipColor(runtimeStatus)
 
     return (
       <Card
@@ -1128,7 +1162,7 @@ export function TeamDashboardPage() {
 
               <Stack direction="row" sx={{ alignItems: 'center', gap: 1.5 }}>
                 <Chip
-                  label={getMatchStatusLabel(runtimeStatus).toUpperCase()}
+                  label={statusLabel}
                   size="small"
                   sx={{
                     bgcolor: statusColors.bg,
@@ -1159,6 +1193,31 @@ export function TeamDashboardPage() {
             <Typography sx={{ fontSize: '0.8rem', color: '#a0a8c0' }}>
               📍 {match.venue}
             </Typography>
+
+            {isPendingInvite && loggedInTeam === match.awayTeam && canCreateMatches && (
+              <Stack direction="row" spacing={1} sx={{ mt: 1.5, alignItems: 'center' }}>
+                <Typography sx={{ fontSize: '0.78rem', color: '#f4b84f' }}>
+                  {match.homeTeam} invited you to play — confirm to schedule it.
+                </Typography>
+                <Button
+                  size="small"
+                  variant="contained"
+                  onClick={() => void handleMatchInvite(match, 'accept')}
+                  sx={{ textTransform: 'none', fontWeight: 800 }}
+                >
+                  Accept
+                </Button>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  color="inherit"
+                  onClick={() => void handleMatchInvite(match, 'decline')}
+                  sx={{ textTransform: 'none' }}
+                >
+                  Decline
+                </Button>
+              </Stack>
+            )}
 
             {/* Edit Section */}
             {(canEditMatch || canUpdateScore) && (

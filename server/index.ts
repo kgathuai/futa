@@ -226,11 +226,16 @@ const sanitizeAccount = (account: AccountRecord) => ({
 })
 
 const isMatchPlayed = (match: {
+  status?: string
   kickoff?: string
   durationMinutes?: number
   homeScore?: number
   awayScore?: number
 }) => {
+  // Unconfirmed or declined invitations never count as played.
+  if (match.status === 'pending' || match.status === 'declined') {
+    return false
+  }
   if (match.homeScore !== undefined && match.awayScore !== undefined) {
     return true
   }
@@ -549,14 +554,72 @@ app.post('/api/matches', async (req, res) => {
     if (opponentManagers.length > 0) {
       await store.createNotifications(opponentManagers, {
         type: 'match-created',
-        title: `New fixture: ${homeTeam} vs ${awayTeam}`,
-        message: `${user.name || teamName} planned ${homeTeam} vs ${awayTeam} on ${new Date(body.kickoff).toLocaleString()} at ${body.venue}.`,
+        title: `Match invitation: ${homeTeam} vs ${awayTeam}`,
+        message: `${user.name || teamName} invited ${awayTeam} to play ${homeTeam} on ${new Date(body.kickoff).toLocaleString()} at ${body.venue}. Accept or decline it from your notifications.`,
         relatedMatchId: created.id,
       })
     }
   }
 
   res.status(201).json(sanitizeMatchForViewer(created as MatchWithInteractions, user.id))
+})
+
+app.post('/api/matches/:matchId/respond', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+
+  const matchId = String(req.params.matchId ?? '').trim()
+  const decision = (req.body as { decision?: string }).decision === 'decline' ? 'decline' : 'accept'
+  if (!matchId) {
+    res.status(400).json({ error: 'Missing match id.' })
+    return
+  }
+
+  const match = await store.getMatchById(matchId)
+  if (!match) {
+    res.status(404).json({ error: 'Match not found.' })
+    return
+  }
+
+  const invitedTeam = String((match as { awayTeam?: string }).awayTeam ?? '').trim()
+  const teamName = user.team?.trim() ?? ''
+  if (!teamName || invitedTeam.toLowerCase() !== teamName.toLowerCase()) {
+    res.status(403).json({ error: 'Only the invited team can answer this invitation.' })
+    return
+  }
+  if (!teamEditors.has(normalizeRole(user.role))) {
+    res.status(403).json({ error: 'Only a captain, TM or coach can answer this invitation.' })
+    return
+  }
+  if ((match as { status?: string }).status !== 'pending') {
+    res.status(409).json({ error: 'This invitation has already been answered.' })
+    return
+  }
+
+  const updated = await store.updateMatchStatus(matchId, decision === 'accept' ? 'scheduled' : 'declined')
+  if (!updated) {
+    res.status(400).json({ error: 'Could not update the invitation.' })
+    return
+  }
+
+  const homeTeam = String((match as { homeTeam?: string }).homeTeam ?? '')
+  const creatorAccountId = String((match as { createdByAccountId?: string }).createdByAccountId ?? '')
+  if (creatorAccountId && creatorAccountId !== user.id) {
+    await store.createNotifications([creatorAccountId], {
+      type: decision === 'accept' ? 'match-accepted' : 'match-declined',
+      title: decision === 'accept' ? `Fixture accepted: ${homeTeam} vs ${invitedTeam}` : `Fixture declined: ${homeTeam} vs ${invitedTeam}`,
+      message:
+        decision === 'accept'
+          ? `${invitedTeam} accepted your match invitation for ${new Date((match as { kickoff?: string }).kickoff ?? '').toLocaleString()}.`
+          : `${invitedTeam} declined your match invitation. Pick another opponent or date.`,
+      relatedMatchId: matchId,
+    })
+  }
+
+  res.json(sanitizeMatchForViewer(updated as MatchWithInteractions, user.id))
 })
 
 app.patch('/api/matches/:matchId/kickoff', async (req, res) => {
@@ -881,6 +944,14 @@ app.patch('/api/matches/:matchId/score', async (req, res) => {
   const existingMatch = await store.getMatchForParticipant(matchId, teamName)
   if (!existingMatch) {
     res.status(404).json({ error: 'Match not found.' })
+    return
+  }
+  if ((existingMatch as { status?: string }).status === 'pending') {
+    res.status(409).json({ error: 'The invited team must accept this fixture before a score can be recorded.' })
+    return
+  }
+  if ((existingMatch as { status?: string }).status === 'declined') {
+    res.status(409).json({ error: 'This invitation was declined — no score can be recorded.' })
     return
   }
 

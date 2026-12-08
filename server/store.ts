@@ -123,6 +123,8 @@ export interface NotificationRecord {
     | 'match-result'
     | 'match-created'
     | 'match-updated'
+    | 'match-accepted'
+    | 'match-declined'
     | 'team-join-request'
     | 'team-join-decision'
   title: string
@@ -2371,6 +2373,12 @@ export const store = {
 
     return { status: 'ok' as const, tournament: updated }
   },
+  updateMatchStatus: async (matchId: string, status: string) =>
+    MatchModel.findOneAndUpdate(
+      { id: matchId },
+      { $set: { status } },
+      { returnDocument: 'after' },
+    ).lean(),
   addMatch: async (payload: {
     homeTeam: string
     awayTeam: string
@@ -2403,7 +2411,8 @@ export const store = {
       createdByAccountId: payload.createdByAccountId,
       referee: payload.referee?.trim() || '',
       intraSquad: Boolean(payload.intraSquad),
-      status: 'scheduled',
+      // Cross-club fixtures wait for the invited team to accept.
+      status: payload.intraSquad ? 'scheduled' : 'pending',
       comments: payload.comment?.trim()
         ? [
             {

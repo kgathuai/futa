@@ -502,7 +502,11 @@ export function HomePage() {
                 onCreated={(created) => {
                   updateMatch(created)
                   setShowAnnounceForm(false)
-                  setEngagementMessage('Match created.')
+                  setEngagementMessage(
+                    created.status === 'pending'
+                      ? `Invitation sent to ${created.awayTeam} — the fixture is confirmed when they accept.`
+                      : 'Match created.',
+                  )
                   navigate('/')
                   window.scrollTo({ top: 0, behavior: 'smooth' })
                 }}
@@ -723,6 +727,13 @@ export function HomePage() {
       <Box sx={{ display: 'grid', gap: 1.2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
         {!isLoading && filteredMatches.map((match) => {
           const runtimeStatus = getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore)
+          const isPendingInvite = match.status === 'pending'
+          const isDeclinedInvite = match.status === 'declined'
+          const statusLabel = isPendingInvite
+            ? 'Awaiting reply'
+            : isDeclinedInvite
+              ? 'Declined'
+              : getMatchStatusLabel(runtimeStatus)
           const firstCommentText = match.comments.find(
             (entry) => typeof entry.text === 'string' && entry.text.trim().length > 0,
           )?.text
@@ -743,7 +754,10 @@ export function HomePage() {
                 '&:hover': canEditMatch(match) ? { borderColor: 'rgba(76,227,163,0.5)' } : undefined,
               }}
             >
-              {runtimeStatus === 'playing' && match.status !== 'postponed' && (
+              {runtimeStatus === 'playing' &&
+                match.status !== 'postponed' &&
+                match.status !== 'pending' &&
+                match.status !== 'declined' && (
                 <LiveMatchBanner label={`${match.homeTeam} vs ${match.awayTeam} is live now`} />
               )}
               <CardContent sx={{ p: 2.3, '&:last-child': { pb: 2.3 } }}>
@@ -782,13 +796,17 @@ export function HomePage() {
                       </IconButton>
                     )}
                     <Chip
-                      label={getMatchStatusLabel(runtimeStatus)}
+                      label={statusLabel}
                       size="small"
-                      color={runtimeStatus === 'finished' ? 'primary' : 'default'}
+                      color={runtimeStatus === 'finished' && !isPendingInvite && !isDeclinedInvite ? 'primary' : 'default'}
                       sx={
-                        runtimeStatus === 'finished'
-                          ? { color: '#07111f', fontWeight: 700 }
-                          : { bgcolor: 'rgba(159,176,201,0.12)', color: 'text.secondary' }
+                        isPendingInvite
+                          ? { bgcolor: 'rgba(244,184,79,0.16)', color: '#f4b84f', fontWeight: 700 }
+                          : isDeclinedInvite
+                            ? { bgcolor: 'rgba(241,111,119,0.16)', color: '#f16f77', fontWeight: 700 }
+                            : runtimeStatus === 'finished'
+                              ? { color: '#07111f', fontWeight: 700 }
+                              : { bgcolor: 'rgba(159,176,201,0.12)', color: 'text.secondary' }
                       }
                     />
                   </Stack>

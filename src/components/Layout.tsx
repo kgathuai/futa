@@ -217,6 +217,7 @@ export function Layout() {
   const [avatarMenuAnchor, setAvatarMenuAnchor] = useState<HTMLElement | null>(null)
   const [notifications, setNotifications] = useState<NotificationItem[]>([])
   const [friendlyResponses, setFriendlyResponses] = useState<Record<string, 'accepted' | 'declined'>>({})
+  const [matchInviteResponses, setMatchInviteResponses] = useState<Record<string, 'accepted' | 'declined'>>({})
   const [isApiLoading, setIsApiLoading] = useState(false)
 
   const myTeamName = (loggedInTeam ?? '').trim()
@@ -875,6 +876,31 @@ export function Layout() {
     ...(canAccessAdmin ? [{ to: '/admin', key: 'admin' as TranslationKey }] : []),
     ...links,
   ]
+
+  const respondToMatchInvite = async (matchId: string, decision: 'accept' | 'decline') => {
+    const token = api.getToken()
+    if (!token) {
+      setToast({ message: 'Please log in again.', severity: 'error' })
+      return
+    }
+
+    try {
+      await api.respondToMatchInvite(matchId, decision, token)
+      setMatchInviteResponses((prev) => ({
+        ...prev,
+        [matchId]: decision === 'accept' ? 'accepted' : 'declined',
+      }))
+      setToast({
+        message: decision === 'accept' ? 'Fixture accepted — it is now scheduled.' : 'Fixture declined.',
+        severity: decision === 'accept' ? 'success' : 'info',
+      })
+    } catch (error) {
+      setToast({
+        message: error instanceof Error ? error.message : 'Could not answer the invitation.',
+        severity: 'error',
+      })
+    }
+  }
 
   const respondToFriendlyRequest = async (
     notification: NotificationItem,
@@ -2324,6 +2350,61 @@ export function Layout() {
                     </Box>
                     <Badge variant="dot" color="primary" invisible={notification.read} />
                   </Stack>
+                  {(() => {
+                    if (notification.type !== 'match-created' || !notification.relatedMatchId) {
+                      return null
+                    }
+                    const match = matches.find((entry) => entry.id === notification.relatedMatchId)
+                    if (!match) {
+                      return null
+                    }
+                    // Only the invited club's management can answer the invitation.
+                    const isInvited =
+                      Boolean(myTeamName) &&
+                      match.awayTeam === myTeamName &&
+                      isManagementRole(loggedInRole)
+                    if (!isInvited) {
+                      return null
+                    }
+                    const answered = matchInviteResponses[match.id]
+                    const status: string = answered ?? match.status
+                    if (status !== 'pending') {
+                      return (
+                        <Stack direction="row" spacing={0.8} sx={{ mt: 0.9, alignItems: 'center' }} onClick={(event) => event.stopPropagation()}>
+                          <Chip
+                            size="small"
+                            label={status === 'declined' ? 'DECLINED' : 'ACCEPTED'}
+                            color={status === 'declined' ? 'default' : 'success'}
+                            sx={{ fontWeight: 800, fontSize: '0.62rem' }}
+                          />
+                          <Typography sx={{ fontSize: '0.68rem', color: 'text.secondary' }}>
+                            {status === 'declined' ? 'You declined this fixture.' : 'This fixture is confirmed.'}
+                          </Typography>
+                        </Stack>
+                      )
+                    }
+                    return (
+                      <Stack direction="row" spacing={0.8} sx={{ mt: 0.9 }} onClick={(event) => event.stopPropagation()}>
+                        <Button
+                          size="small"
+                          variant="contained"
+                          sx={{ fontSize: '0.66rem', py: 0.2, px: 1 }}
+                          onClick={() => void respondToMatchInvite(match.id, 'accept')}
+                        >
+                          Accept fixture
+                        </Button>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          color="inherit"
+                          sx={{ fontSize: '0.66rem', py: 0.2, px: 1 }}
+                          onClick={() => void respondToMatchInvite(match.id, 'decline')}
+                        >
+                          Decline
+                        </Button>
+                      </Stack>
+                    )
+                  })()}
                   {(() => {
                     if (notification.type !== 'friendly-request' || !notification.relatedFriendlyRequestId) {
                       return null

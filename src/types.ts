@@ -115,7 +115,7 @@ export interface MatchAnnouncement {
   referee?: string
   likedByMe?: boolean
   ratedByMe?: boolean
-  status: 'scheduled' | 'playing' | 'finished' | 'postponed'
+  status: 'pending' | 'declined' | 'scheduled' | 'playing' | 'finished' | 'postponed'
   comments: MatchComment[]
   goals?: MatchGoal[]
   events?: MatchEvent[]
@@ -192,6 +192,8 @@ export interface NotificationItem {
     | 'match-result'
     | 'match-created'
     | 'match-updated'
+    | 'match-accepted'
+    | 'match-declined'
     | 'team-join-request'
     | 'team-join-decision'
   title: string

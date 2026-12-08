@@ -579,6 +579,12 @@ export const api = {
       body: payload,
       token,
     }),
+  respondToMatchInvite: (matchId: string, decision: 'accept' | 'decline', token: string) =>
+    request<MatchAnnouncement>(`/api/matches/${encodeURIComponent(matchId)}/respond`, {
+      method: 'POST',
+      body: { decision },
+      token,
+    }),
   updateMatchScore: (
     matchId: string,
     homeScore: number,
