@@ -263,6 +263,10 @@ export function HomePage() {
     if (!loggedInUser) {
       return false
     }
+    // Played matches are locked — only scores can still be corrected.
+    if (getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore) === 'finished') {
+      return false
+    }
     const role = (loggedInRole ?? '').trim().toLowerCase()
     const isCreator = Boolean(loggedInAccountId) && match.createdByAccountId === loggedInAccountId
     const isManager = ['tm', 'coach', 'captain', 'admin', 'superadmin'].includes(role)
@@ -292,6 +296,17 @@ export function HomePage() {
     }
     if (new Date(editKickoff).getTime() <= Date.now()) {
       setEditError('Pick a kickoff time in the future.')
+      return
+    }
+    if (
+      getMatchRuntimeStatus(
+        editingMatch.kickoff,
+        editingMatch.durationMinutes,
+        editingMatch.homeScore,
+        editingMatch.awayScore,
+      ) === 'finished'
+    ) {
+      setEditError('This match has already been played and can no longer be edited.')
       return
     }
 

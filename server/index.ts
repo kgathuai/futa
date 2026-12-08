@@ -225,6 +225,22 @@ const sanitizeAccount = (account: AccountRecord) => ({
   emailVerified: account.emailVerified !== false,
 })
 
+const isMatchPlayed = (match: {
+  kickoff?: string
+  durationMinutes?: number
+  homeScore?: number
+  awayScore?: number
+}) => {
+  if (match.homeScore !== undefined && match.awayScore !== undefined) {
+    return true
+  }
+  const kickoff = match.kickoff ? new Date(match.kickoff).getTime() : Number.NaN
+  if (!Number.isFinite(kickoff)) {
+    return false
+  }
+  return Date.now() >= kickoff + (match.durationMinutes ?? 90) * 60_000
+}
+
 const sanitizeMatchForViewer = (match: MatchWithInteractions, viewerAccountId?: string) => {
   const likedBy = Array.isArray(match.likedByAccountIds) ? match.likedByAccountIds : []
   const ratedBy = Array.isArray(match.ratedByAccountIds) ? match.ratedByAccountIds : []
@@ -563,6 +579,16 @@ app.patch('/api/matches/:matchId/kickoff', async (req, res) => {
     return
   }
 
+  const existing = await store.getMatchById(matchId)
+  if (!existing) {
+    res.status(404).json({ error: 'Match not found.' })
+    return
+  }
+  if (isMatchPlayed(existing as { kickoff?: string; durationMinutes?: number; homeScore?: number; awayScore?: number })) {
+    res.status(409).json({ error: 'This match has already been played and can no longer be rescheduled.' })
+    return
+  }
+
   const updated = await store.updateMatchKickoff(matchId, teamName, kickoff)
   if (!updated) {
     res.status(404).json({ error: 'Match not found.' })
@@ -748,6 +774,11 @@ app.patch('/api/matches/:matchId', async (req, res) => {
 
   if (!isAdmin && !isCreator && !(isParticipant && allowedRoles.has(role))) {
     res.status(403).json({ error: 'Only the creator, the teams involved or an admin can edit this match.' })
+    return
+  }
+
+  if (isMatchPlayed(match as { kickoff?: string; durationMinutes?: number; homeScore?: number; awayScore?: number })) {
+    res.status(409).json({ error: 'This match has already been played and can no longer be edited.' })
     return
   }
 

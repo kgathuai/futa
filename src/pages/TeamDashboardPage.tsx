@@ -1069,7 +1069,10 @@ export function TeamDashboardPage() {
     const kickoffTime = new Date(match.kickoff)
     const hasStarted = Number.isFinite(kickoffTime.getTime()) && kickoffTime.getTime() <= Date.now()
     const runtimeStatus = getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore)
-    const canEditMatch = Boolean(loggedInTeam && match.createdByTeam === loggedInTeam)
+    // Played matches are locked; managers can still update the score.
+    const canEditMatch = Boolean(
+      loggedInTeam && match.createdByTeam === loggedInTeam && runtimeStatus !== 'finished',
+    )
     const canUpdateScore = Boolean(
       loggedInTeam &&
         (match.homeTeam === loggedInTeam || match.awayTeam === loggedInTeam) &&
