@@ -121,6 +121,8 @@ export interface NotificationRecord {
     | 'match-starting-soon'
     | 'match-starting'
     | 'match-result'
+    | 'match-created'
+    | 'match-updated'
     | 'team-join-request'
     | 'team-join-decision'
   title: string
@@ -1402,6 +1404,8 @@ export const store = {
   },
   getFixturesForTournament: async (tournamentId: string) =>
     MatchModel.find({ tournamentId }).sort({ round: 1, kickoff: 1 }).lean(),
+  getTeamManagementAccountIds: async (teamName: string) =>
+    (await findTeamManagementAccounts(teamName)).map((account) => account._id.toString()),
   getTeam: async (ownerAccountId?: string, teamName?: string) => {
     if (ownerAccountId) {
       if (mongoose.isValidObjectId(ownerAccountId)) {
@@ -2400,7 +2404,20 @@ export const store = {
       referee: payload.referee?.trim() || '',
       intraSquad: Boolean(payload.intraSquad),
       status: 'scheduled',
-      comments: payload.comment?.trim() ? [payload.comment.trim()] : ['Match announced.'],
+      comments: payload.comment?.trim()
+        ? [
+            {
+              id: crypto.randomUUID(),
+              text: payload.comment.trim(),
+              authorName: payload.createdByTeam || 'Match announcement',
+              authorAccountId: payload.createdByAccountId,
+              likes: 0,
+              likedByAccountIds: [],
+              createdAt: new Date().toISOString(),
+              replies: [],
+            },
+          ]
+        : [],
       engagement: {
         likes: 0,
         comments: 0,

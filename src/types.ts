@@ -190,6 +190,8 @@ export interface NotificationItem {
     | 'match-starting-soon'
     | 'match-starting'
     | 'match-result'
+    | 'match-created'
+    | 'match-updated'
     | 'team-join-request'
     | 'team-join-decision'
   title: string

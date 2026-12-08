@@ -525,6 +525,21 @@ app.post('/api/matches', async (req, res) => {
     intraSquad,
   })
 
+  // Tell the opposing club's management that a fixture has been planned.
+  if (!intraSquad) {
+    const opponentManagers = (await store.getTeamManagementAccountIds(awayTeam)).filter(
+      (accountId) => accountId !== user.id,
+    )
+    if (opponentManagers.length > 0) {
+      await store.createNotifications(opponentManagers, {
+        type: 'match-created',
+        title: `New fixture: ${homeTeam} vs ${awayTeam}`,
+        message: `${user.name || teamName} planned ${homeTeam} vs ${awayTeam} on ${new Date(body.kickoff).toLocaleString()} at ${body.venue}.`,
+        relatedMatchId: created.id,
+      })
+    }
+  }
+
   res.status(201).json(sanitizeMatchForViewer(created as MatchWithInteractions, user.id))
 })
 
@@ -768,8 +783,10 @@ app.patch('/api/matches/:matchId', async (req, res) => {
   // Let the other team know what changed.
   const otherTeam =
     match.homeTeam === team || match.intraSquad ? match.awayTeam : match.homeTeam
-  const otherAccountId = await store.getAccountIdForTeam(otherTeam)
-  if (otherAccountId && otherAccountId !== user.id) {
+  const otherManagers = (await store.getTeamManagementAccountIds(otherTeam)).filter(
+    (accountId) => accountId !== user.id,
+  )
+  if (otherManagers.length > 0) {
     const changes = [
       body.kickoff ? `kickoff ${new Date(body.kickoff).toLocaleString()}` : '',
       body.venue ? `venue ${body.venue}` : '',
@@ -780,8 +797,8 @@ app.patch('/api/matches/:matchId', async (req, res) => {
       .filter(Boolean)
       .join(', ')
 
-    await store.createNotifications([otherAccountId], {
-      type: 'friendly-request',
+    await store.createNotifications(otherManagers, {
+      type: 'match-updated',
       title: 'Match details updated',
       message: `${user.name || team} updated ${match.homeTeam} vs ${match.awayTeam}${changes ? `: ${changes}` : ''}.`,
       relatedMatchId: matchId,
@@ -797,7 +814,7 @@ app.patch('/api/matches/:matchId', async (req, res) => {
     detail: [match.homeTeam, match.awayTeam].join(' vs '),
   })
 
-  res.json(updated)
+  res.json(sanitizeMatchForViewer(updated as MatchWithInteractions, user.id))
 })
 
 app.patch('/api/matches/:matchId/score', async (req, res) => {

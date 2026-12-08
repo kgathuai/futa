@@ -34,7 +34,7 @@ export function MatchEngagementPanel({
   const [expandedReplyThreads, setExpandedReplyThreads] = useState<Record<string, boolean>>({})
 
   const visibleComments = useMemo(() => {
-    return match.comments.filter((entry) => entry.text.trim().length > 0)
+    return match.comments.filter((entry) => typeof entry.text === 'string' && entry.text.trim().length > 0)
   }, [match.comments])
 
   const handleCommentSubmit = async () => {

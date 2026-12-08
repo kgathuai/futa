@@ -62,7 +62,7 @@ export function HomePage() {
   const [editingMatch, setEditingMatch] = useState<MatchAnnouncement | null>(null)
   const [editKickoff, setEditKickoff] = useState('')
   const [editVenue, setEditVenue] = useState('')
-  const [editDuration, setEditDuration] = useState(90)
+  const [editDuration, setEditDuration] = useState('90')
   const [editRaceTo, setEditRaceTo] = useState(DEFAULT_RACE_TO)
   const [editError, setEditError] = useState('')
   const [isSavingEdit, setIsSavingEdit] = useState(false)
@@ -275,7 +275,8 @@ export function HomePage() {
     setEditingMatch(match)
     setEditKickoff(new Date(match.kickoff).toISOString().slice(0, 16))
     setEditVenue(match.venue)
-    setEditDuration(match.durationMinutes ?? 90)
+    const duration = Number(match.durationMinutes)
+    setEditDuration(String(duration > 0 ? duration : 90))
     setEditRaceTo(match.raceTo ?? DEFAULT_RACE_TO)
     setEditError('')
   }
@@ -299,6 +300,11 @@ export function HomePage() {
       setEditError('Enter an odd number of racks (1, 3, 5 … 15).')
       return
     }
+    const durationValue = Number(editDuration)
+    if (!raceMatch && (!Number.isFinite(durationValue) || durationValue < 20 || durationValue > 240)) {
+      setEditError('Enter a match duration between 20 and 240 minutes.')
+      return
+    }
 
     setIsSavingEdit(true)
     setEditError('')
@@ -310,7 +316,7 @@ export function HomePage() {
           venue: editVenue,
           ...(raceMatch
             ? { raceTo: editRaceTo, durationMinutes: editingMatch.durationMinutes ?? 90 }
-            : { durationMinutes: editDuration }),
+            : { durationMinutes: Number(editDuration) }),
         },
         token,
       )
@@ -571,7 +577,7 @@ export function HomePage() {
                 type="number"
                 size="small"
                 value={editDuration}
-                onChange={(event) => setEditDuration(Number(event.target.value))}
+                onChange={(event) => setEditDuration(event.target.value)}
                 slotProps={{ htmlInput: { min: 20, max: 240, step: 5 } }}
               />
             )}
@@ -696,7 +702,9 @@ export function HomePage() {
       <Box sx={{ display: 'grid', gap: 1.2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
         {!isLoading && filteredMatches.map((match) => {
           const runtimeStatus = getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore)
-          const firstCommentText = match.comments.find((entry) => entry.text.trim().length > 0)?.text
+          const firstCommentText = match.comments.find(
+            (entry) => typeof entry.text === 'string' && entry.text.trim().length > 0,
+          )?.text
           return (
             <Card
               key={match.id}
