@@ -869,7 +869,10 @@ app.patch('/api/matches/:matchId', async (req, res) => {
     status?: string
   }
 
-  if (body.kickoff && new Date(body.kickoff).getTime() <= Date.now()) {
+  const kickoffUnchanged =
+    Boolean(body.kickoff) &&
+    new Date(body.kickoff as string).getTime() === new Date(String((match as { kickoff?: string }).kickoff ?? '')).getTime()
+  if (body.kickoff && new Date(body.kickoff).getTime() <= Date.now() && !(isCreator && kickoffUnchanged)) {
     res.status(400).json({ error: 'Pick a kickoff time in the future.' })
     return
   }

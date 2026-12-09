@@ -308,11 +308,13 @@ export function HomePage() {
       setEditError('Please log in again.')
       return
     }
-    if (new Date(editKickoff).getTime() <= Date.now()) {
+    const isCreator = Boolean(loggedInAccountId) && editingMatch.createdByAccountId === loggedInAccountId
+    const kickoffUnchanged =
+      new Date(editKickoff).getTime() === new Date(editingMatch.kickoff).getTime()
+    if (new Date(editKickoff).getTime() <= Date.now() && !(isCreator && kickoffUnchanged)) {
       setEditError('Pick a kickoff time in the future.')
       return
     }
-    const isCreator = Boolean(loggedInAccountId) && editingMatch.createdByAccountId === loggedInAccountId
     if (
       !isCreator &&
       getMatchRuntimeStatus(
