@@ -29,6 +29,8 @@ export interface AccountRecord {
   emailVerified?: boolean
 }
 
+const SET_SPORTS = new Set(['Volleyball', 'Tennis', 'Paddle Tennis', 'Table Tennis'])
+
 export interface TeamPayload {
   name: string
   manager?: string
@@ -178,6 +180,8 @@ const matchSchema = new Schema(
     durationMinutes: { type: Number, required: false },
     // Pool sports: the match is a race to this many racks instead of a timed game.
     raceTo: { type: Number, required: false },
+    // Volleyball/tennis-family matches are decided over this many sets.
+    sets: { type: Number, required: false },
     homeScore: { type: Number, required: false },
     awayScore: { type: Number, required: false },
     category: { type: String, required: true },
@@ -952,6 +956,7 @@ const createMatchFromFriendlyRequest = async (request: FriendlyRequestRecord, ow
     kickoff: buildKickoffIso(request.preferredDate, request.preferredTime),
     durationMinutes: 90,
     raceTo: request.raceTo ?? (request.sport === 'Pool Table' ? 5 : undefined),
+    sets: SET_SPORTS.has(request.sport?.trim() || 'Football') ? 3 : undefined,
     category: 'Friendly',
     sport: request.sport?.trim() || 'Football',
     createdByTeam: request.recipientTeam,
@@ -2386,6 +2391,7 @@ export const store = {
     kickoff: string
     durationMinutes: number
     raceTo?: number
+    sets?: number
     category: 'League' | 'Friendly' | 'Cup'
     sport: string
     comment?: string
@@ -2403,8 +2409,9 @@ export const store = {
       venue: payload.venue,
       kickoff: payload.kickoff,
       durationMinutes: payload.durationMinutes,
-      // Pool is won by racks, so make sure every pool match carries its race target.
+      // Pool is won by racks; volleyball/tennis are won over sets.
       raceTo: payload.raceTo ?? (payload.sport === 'Pool Table' ? 5 : undefined),
+      sets: payload.sets ?? (SET_SPORTS.has(payload.sport) ? 3 : undefined),
       category: payload.category,
       sport: payload.sport,
       createdByTeam: payload.createdByTeam,
@@ -2631,6 +2638,7 @@ export const store = {
       venue?: string
       durationMinutes?: number
       raceTo?: number
+      sets?: number
       referee?: string
       status?: string
     },
@@ -2640,6 +2648,7 @@ export const store = {
     if (patch.venue) update.venue = patch.venue.trim()
     if (Number.isFinite(patch.durationMinutes)) update.durationMinutes = Number(patch.durationMinutes)
     if (Number.isFinite(patch.raceTo) && Number(patch.raceTo) > 0) update.raceTo = Number(patch.raceTo)
+    if (Number.isFinite(patch.sets) && Number(patch.sets) > 0) update.sets = Number(patch.sets)
     if (patch.referee !== undefined) update.referee = patch.referee.trim()
     if (patch.status) update.status = patch.status
     if (Object.keys(update).length === 0) {

@@ -96,6 +96,8 @@ export interface MatchAnnouncement {
   durationMinutes?: number
   /** Pool-style friendlies are a race to this many racks, not a timed match. */
   raceTo?: number
+  /** Volleyball/tennis-style matches are decided over this many sets. */
+  sets?: number
   homeScore?: number
   awayScore?: number
   category: 'League' | 'Friendly' | 'Cup'

@@ -437,6 +437,7 @@ app.post('/api/matches', async (req, res) => {
     kickoff?: string
     durationMinutes?: number
     raceTo?: number
+    sets?: number
     category?: 'League' | 'Friendly' | 'Cup'
     sport?: string
     comment?: string
@@ -454,6 +455,12 @@ app.post('/api/matches', async (req, res) => {
   const raceTo = Number(body.raceTo)
   if (body.raceTo !== undefined && (!Number.isInteger(raceTo) || raceTo < 1 || raceTo > 15 || raceTo % 2 === 0)) {
     res.status(400).json({ error: 'Pick an odd race-to target: 1, 3, 5 … 15 racks.' })
+    return
+  }
+
+  const sets = Number(body.sets)
+  if (body.sets !== undefined && (!Number.isInteger(sets) || sets < 1 || sets > 7 || sets % 2 === 0)) {
+    res.status(400).json({ error: 'Pick an odd number of sets: 1, 3, 5 or 7.' })
     return
   }
 
@@ -537,6 +544,7 @@ app.post('/api/matches', async (req, res) => {
     kickoff: body.kickoff,
     durationMinutes: body.durationMinutes || 90,
     raceTo: body.raceTo !== undefined ? raceTo : undefined,
+    sets: body.sets !== undefined ? sets : undefined,
     category: body.category,
     sport: body.sport,
     comment: body.comment,
@@ -850,6 +858,7 @@ app.patch('/api/matches/:matchId', async (req, res) => {
     venue?: string
     durationMinutes?: number
     raceTo?: number
+    sets?: number
     referee?: string
     status?: string
   }
@@ -866,6 +875,15 @@ app.patch('/api/matches/:matchId', async (req, res) => {
       return
     }
     body.raceTo = raceTo
+  }
+
+  if (body.sets !== undefined) {
+    const sets = Number(body.sets)
+    if (!Number.isInteger(sets) || sets < 1 || sets > 7 || sets % 2 === 0) {
+      res.status(400).json({ error: 'Pick an odd number of sets: 1, 3, 5 or 7.' })
+      return
+    }
+    body.sets = sets
   }
 
   const updated = await store.updateMatchDetails(matchId, body)
@@ -886,6 +904,7 @@ app.patch('/api/matches/:matchId', async (req, res) => {
       body.venue ? `venue ${body.venue}` : '',
       body.durationMinutes ? `duration ${body.durationMinutes} min` : '',
       body.raceTo ? `race to ${body.raceTo} racks` : '',
+      body.sets ? `${body.sets} sets` : '',
       body.status ? `status ${body.status}` : '',
     ]
       .filter(Boolean)

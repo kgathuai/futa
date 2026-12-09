@@ -107,6 +107,8 @@ export const api = {
       durationMinutes: number
       /** Pool sports: the friendly is a race to this many racks. */
       raceTo?: number
+      /** Volleyball/tennis-family matches: number of sets. */
+      sets?: number
       category: 'League' | 'Friendly' | 'Cup'
       sport: MatchAnnouncement['sport']
       comment?: string
@@ -569,6 +571,7 @@ export const api = {
       venue?: string
       durationMinutes?: number
       raceTo?: number
+      sets?: number
       referee?: string
       status?: string
     },

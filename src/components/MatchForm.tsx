@@ -2,7 +2,15 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Alert, Box, Button, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { api } from '../lib/api'
-import { DEFAULT_RACE_TO, RACE_TO_HINT, isRaceSport, isValidRaceTo } from '../lib/matchFormat'
+import {
+  DEFAULT_RACE_TO,
+  DEFAULT_SETS,
+  RACE_TO_HINT,
+  SET_OPTIONS,
+  isRaceSport,
+  isSetSport,
+  isValidRaceTo,
+} from '../lib/matchFormat'
 import type { MatchAnnouncement } from '../types'
 
 export interface MatchFormProps {
@@ -35,6 +43,7 @@ export function MatchForm({
   const [venue, setVenue] = useState('')
   const [kickoff, setKickoff] = useState('')
   const [duration, setDuration] = useState('90')
+  const [sets, setSets] = useState(DEFAULT_SETS)
   const [raceTo, setRaceTo] = useState(DEFAULT_RACE_TO)
   const [referee, setReferee] = useState('')
   const [category, setCategory] = useState<'League' | 'Friendly' | 'Cup'>('Friendly')
@@ -45,6 +54,7 @@ export function MatchForm({
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const racesToRacks = isRaceSport(sport)
+  const decidedBySets = isSetSport(sport)
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -65,7 +75,7 @@ export function MatchForm({
       return
     }
     const parsedDuration = Number(duration)
-    if (!racesToRacks && (!Number.isFinite(parsedDuration) || parsedDuration <= 0)) {
+    if (!racesToRacks && !decidedBySets && (!Number.isFinite(parsedDuration) || parsedDuration <= 0)) {
       setError('Enter a valid match duration in minutes.')
       return
     }
@@ -89,9 +99,11 @@ export function MatchForm({
           awayTeam: intraSquad ? `${homeTeam} B` : awayTeam,
           venue,
           kickoff: new Date(kickoff).toISOString(),
-          // Pool races to racks; durationMinutes stays as the scheduling window.
-          durationMinutes: racesToRacks ? 90 : parsedDuration,
+          // Pool races to racks and set sports are not clock-based; durationMinutes
+          // stays only as the scheduling window.
+          durationMinutes: racesToRacks || decidedBySets ? 90 : parsedDuration,
           raceTo: racesToRacks ? raceTo : undefined,
+          sets: decidedBySets ? sets : undefined,
           category,
           sport: sport as MatchAnnouncement['sport'],
           comment: comment.trim() || undefined,
@@ -210,6 +222,22 @@ export function MatchForm({
             required
             fullWidth
           />
+        ) : decidedBySets ? (
+          <TextField
+            select
+            label="Sets"
+            value={String(sets)}
+            onChange={(event) => setSets(Number(event.target.value))}
+            helperText="Volleyball and tennis matches are decided over sets, not time."
+            required
+            fullWidth
+          >
+            {SET_OPTIONS.map((option) => (
+              <MenuItem key={option} value={String(option)}>
+                {option} {option === 1 ? 'set' : 'sets'}
+              </MenuItem>
+            ))}
+          </TextField>
         ) : (
           <TextField
             label="Duration (min)"

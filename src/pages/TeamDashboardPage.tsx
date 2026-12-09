@@ -28,7 +28,15 @@ import { TeamMembersDialog } from '../components/TeamMembersDialog'
 import { KENYAN_PHONE_HINT, validateTeamContact } from '../lib/phone'
 import { KENYA_COUNTIES } from '../lib/kenyaCounties'
 import { isIndividualSport } from '../lib/sports'
-import { DEFAULT_RACE_TO, RACE_TO_HINT, isRaceSport, isValidRaceTo } from '../lib/matchFormat'
+import {
+  DEFAULT_RACE_TO,
+  DEFAULT_SETS,
+  RACE_TO_HINT,
+  SET_OPTIONS,
+  isRaceSport,
+  isSetSport,
+  isValidRaceTo,
+} from '../lib/matchFormat'
 
 interface AuthOutletContext {
   loggedInUser: string | null
@@ -91,6 +99,7 @@ export function TeamDashboardPage() {
   const [kickoff, setKickoff] = useState('')
   const [durationMinutes, setDurationMinutes] = useState(90)
   const [matchRaceTo, setMatchRaceTo] = useState(DEFAULT_RACE_TO)
+  const [matchSets, setMatchSets] = useState(DEFAULT_SETS)
   const [category, setCategory] = useState<MatchAnnouncement['category']>('League')
   const [sport, setSport] = useState<MatchAnnouncement['sport']>('Football')
   const [comment, setComment] = useState('')
@@ -501,8 +510,9 @@ export function TeamDashboardPage() {
           awayTeam: intraSquad ? `${loggedInTeam ?? ''} B` : awayTeam,
           venue,
           kickoff: new Date(kickoff).toISOString(),
-          durationMinutes: isRaceSport(sport) ? 90 : durationMinutes,
+          durationMinutes: isRaceSport(sport) || isSetSport(sport) ? 90 : durationMinutes,
           raceTo: isRaceSport(sport) ? matchRaceTo : undefined,
+          sets: isSetSport(sport) ? matchSets : undefined,
           category,
           sport,
           comment,
@@ -1805,6 +1815,21 @@ export function TeamDashboardPage() {
                               helperText={RACE_TO_HINT}
                               required
                             />
+                          ) : isSetSport(sport) ? (
+                            <TextField
+                              select
+                              label="Sets *"
+                              value={String(matchSets)}
+                              onChange={(event) => setMatchSets(Number(event.target.value))}
+                              helperText="Volleyball and tennis are decided over sets, not time."
+                              required
+                            >
+                              {SET_OPTIONS.map((option) => (
+                                <MenuItem key={option} value={String(option)}>
+                                  {option} {option === 1 ? 'set' : 'sets'}
+                                </MenuItem>
+                              ))}
+                            </TextField>
                           ) : (
                             <TextField
                               label="Duration (Min) *"

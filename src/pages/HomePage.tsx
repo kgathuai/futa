@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import FmdGoodOutlinedIcon from '@mui/icons-material/FmdGoodOutlined'
 import SportsSoccerOutlinedIcon from '@mui/icons-material/SportsSoccerOutlined'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
@@ -16,7 +16,16 @@ import { useMatchClock } from '../lib/useMatchClock'
 import { MatchForm } from '../components/MatchForm'
 import { MatchSpotlight } from '../components/MatchSpotlight'
 import { SportFilterBar } from '../components/SportFilterBar'
-import { DEFAULT_RACE_TO, RACE_TO_HINT, formatMatchLength, isRaceSport, isValidRaceTo } from '../lib/matchFormat'
+import {
+  DEFAULT_RACE_TO,
+  DEFAULT_SETS,
+  RACE_TO_HINT,
+  SET_OPTIONS,
+  formatMatchLength,
+  isRaceSport,
+  isSetSport,
+  isValidRaceTo,
+} from '../lib/matchFormat'
 import { CardSkeleton } from '../components/LoadingSkeleton'
 
 interface AuthOutletContext {
@@ -64,6 +73,7 @@ export function HomePage() {
   const [editVenue, setEditVenue] = useState('')
   const [editDuration, setEditDuration] = useState('90')
   const [editRaceTo, setEditRaceTo] = useState(DEFAULT_RACE_TO)
+  const [editSets, setEditSets] = useState(DEFAULT_SETS)
   const [editError, setEditError] = useState('')
   const [isSavingEdit, setIsSavingEdit] = useState(false)
   useAutoHide(announceMessage, () => setAnnounceMessage(''))
@@ -282,6 +292,7 @@ export function HomePage() {
     const duration = Number(match.durationMinutes)
     setEditDuration(String(duration > 0 ? duration : 90))
     setEditRaceTo(match.raceTo ?? DEFAULT_RACE_TO)
+    setEditSets(match.sets && match.sets > 0 ? match.sets : DEFAULT_SETS)
     setEditError('')
   }
 
@@ -311,12 +322,13 @@ export function HomePage() {
     }
 
     const raceMatch = editingMatch ? isRaceSport(editingMatch.sport) : false
+    const setsMatch = editingMatch ? isSetSport(editingMatch.sport) : false
     if (raceMatch && !isValidRaceTo(editRaceTo)) {
       setEditError('Enter an odd number of racks (1, 3, 5 … 15).')
       return
     }
     const durationValue = Number(editDuration)
-    if (!raceMatch && (!Number.isFinite(durationValue) || durationValue < 20 || durationValue > 240)) {
+    if (!raceMatch && !setsMatch && (!Number.isFinite(durationValue) || durationValue < 20 || durationValue > 240)) {
       setEditError('Enter a match duration between 20 and 240 minutes.')
       return
     }
@@ -331,7 +343,9 @@ export function HomePage() {
           venue: editVenue,
           ...(raceMatch
             ? { raceTo: editRaceTo, durationMinutes: editingMatch.durationMinutes ?? 90 }
-            : { durationMinutes: Number(editDuration) }),
+            : setsMatch
+              ? { sets: editSets, durationMinutes: editingMatch.durationMinutes ?? 90 }
+              : { durationMinutes: Number(editDuration) }),
         },
         token,
       )
@@ -596,6 +610,21 @@ export function HomePage() {
                 slotProps={{ htmlInput: { min: 1, max: 15, step: 2, inputMode: 'numeric' } }}
                 helperText={RACE_TO_HINT}
               />
+            ) : isSetSport(editingMatch?.sport) ? (
+              <TextField
+                select
+                label="Sets"
+                size="small"
+                value={String(editSets)}
+                onChange={(event) => setEditSets(Number(event.target.value))}
+                helperText="Decided over sets, not time."
+              >
+                {SET_OPTIONS.map((option) => (
+                  <MenuItem key={option} value={String(option)}>
+                    {option} {option === 1 ? 'set' : 'sets'}
+                  </MenuItem>
+                ))}
+              </TextField>
             ) : (
               <TextField
                 label="Duration (min)"
