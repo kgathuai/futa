@@ -273,12 +273,15 @@ export function HomePage() {
     if (!loggedInUser) {
       return false
     }
-    // Played matches are locked — only scores can still be corrected.
-    if (getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore) === 'finished') {
-      return false
-    }
     const role = (loggedInRole ?? '').trim().toLowerCase()
     const isCreator = Boolean(loggedInAccountId) && match.createdByAccountId === loggedInAccountId
+    // Played matches are locked for everyone except the person who created them.
+    if (
+      !isCreator &&
+      getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore) === 'finished'
+    ) {
+      return false
+    }
     const isManager = ['tm', 'coach', 'captain', 'admin', 'superadmin'].includes(role)
     const isParticipant =
       Boolean(loggedInTeam) && [match.homeTeam, match.awayTeam].includes(loggedInTeam as string)
@@ -309,7 +312,9 @@ export function HomePage() {
       setEditError('Pick a kickoff time in the future.')
       return
     }
+    const isCreator = Boolean(loggedInAccountId) && editingMatch.createdByAccountId === loggedInAccountId
     if (
+      !isCreator &&
       getMatchRuntimeStatus(
         editingMatch.kickoff,
         editingMatch.durationMinutes,
@@ -317,7 +322,7 @@ export function HomePage() {
         editingMatch.awayScore,
       ) === 'finished'
     ) {
-      setEditError('This match has already been played and can no longer be edited.')
+      setEditError('This match has already been played — only its creator can still edit it.')
       return
     }
 

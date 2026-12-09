@@ -655,8 +655,11 @@ app.patch('/api/matches/:matchId/kickoff', async (req, res) => {
     res.status(404).json({ error: 'Match not found.' })
     return
   }
-  if (isMatchPlayed(existing as { kickoff?: string; durationMinutes?: number; homeScore?: number; awayScore?: number })) {
-    res.status(409).json({ error: 'This match has already been played and can no longer be rescheduled.' })
+  if (
+    isMatchPlayed(existing as { status?: string; kickoff?: string; durationMinutes?: number; homeScore?: number; awayScore?: number }) &&
+    String((existing as { createdByAccountId?: string }).createdByAccountId ?? '') !== user.id
+  ) {
+    res.status(409).json({ error: 'This match has already been played — only the person who created it can still reschedule it.' })
     return
   }
 
@@ -848,8 +851,11 @@ app.patch('/api/matches/:matchId', async (req, res) => {
     return
   }
 
-  if (isMatchPlayed(match as { kickoff?: string; durationMinutes?: number; homeScore?: number; awayScore?: number })) {
-    res.status(409).json({ error: 'This match has already been played and can no longer be edited.' })
+  if (
+    isMatchPlayed(match as { status?: string; kickoff?: string; durationMinutes?: number; homeScore?: number; awayScore?: number }) &&
+    !isCreator
+  ) {
+    res.status(409).json({ error: 'This match has already been played — only the person who created it can still edit it.' })
     return
   }
 
