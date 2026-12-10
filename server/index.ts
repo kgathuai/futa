@@ -869,9 +869,14 @@ app.patch('/api/matches/:matchId', async (req, res) => {
     status?: string
   }
 
+  const requestedKickoff = body.kickoff ? new Date(body.kickoff).getTime() : Number.NaN
+  const existingKickoff = new Date(String((match as { kickoff?: string }).kickoff ?? '')).getTime()
+  // The editor round-trips through a minute-precision input, so treat a
+  // sub-minute difference as "the kickoff wasn't changed".
   const kickoffUnchanged =
-    Boolean(body.kickoff) &&
-    new Date(body.kickoff as string).getTime() === new Date(String((match as { kickoff?: string }).kickoff ?? '')).getTime()
+    Number.isFinite(requestedKickoff) &&
+    Number.isFinite(existingKickoff) &&
+    Math.abs(requestedKickoff - existingKickoff) < 60_000
   if (body.kickoff && new Date(body.kickoff).getTime() <= Date.now() && !(isCreator && kickoffUnchanged)) {
     res.status(400).json({ error: 'Pick a kickoff time in the future.' })
     return

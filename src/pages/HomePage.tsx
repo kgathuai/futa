@@ -310,7 +310,7 @@ export function HomePage() {
     }
     const isCreator = Boolean(loggedInAccountId) && editingMatch.createdByAccountId === loggedInAccountId
     const kickoffUnchanged =
-      new Date(editKickoff).getTime() === new Date(editingMatch.kickoff).getTime()
+      editKickoff === new Date(editingMatch.kickoff).toISOString().slice(0, 16)
     if (new Date(editKickoff).getTime() <= Date.now() && !(isCreator && kickoffUnchanged)) {
       setEditError('Pick a kickoff time in the future.')
       return
