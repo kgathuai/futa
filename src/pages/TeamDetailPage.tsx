@@ -20,6 +20,13 @@ import { formatMatchLength } from '../lib/matchFormat'
 import { getMatchRuntimeStatus, getMatchStatusLabel, hasRecordedScore } from '../lib/matchStatus'
 import type { MatchAnnouncement, TeamSummary } from '../types'
 
+/** A club's own sides ("Team A"/"Team B") count as that club too. */
+const belongsToClub = (candidate: string, clubName: string) => {
+  const value = candidate.trim().toLowerCase()
+  const club = clubName.trim().toLowerCase()
+  return value === club || value === `${club} a` || value === `${club} b`
+}
+
 /**
  * Public team page: who the club is and every match they have played or have
  * coming up. Reached from the Teams directory search results.
@@ -54,8 +61,7 @@ export function TeamDetailPage() {
         setMatches(
           matchResponse.filter(
             (match) =>
-              match.homeTeam.toLowerCase() === found.name.toLowerCase() ||
-              match.awayTeam.toLowerCase() === found.name.toLowerCase(),
+              belongsToClub(match.homeTeam, found.name) || belongsToClub(match.awayTeam, found.name),
           ),
         )
       })
@@ -72,7 +78,11 @@ export function TeamDetailPage() {
   }, [decodedName])
 
   const summary = useMemo(() => {
-    const played = matches.filter((match) => hasRecordedScore(match.homeScore, match.awayScore))
+    const played = matches.filter(
+      (match) =>
+        hasRecordedScore(match.homeScore, match.awayScore) &&
+        !(belongsToClub(match.homeTeam, decodedName) && belongsToClub(match.awayTeam, decodedName)),
+    )
     let wins = 0
     let draws = 0
     let losses = 0
@@ -103,7 +113,15 @@ export function TeamDetailPage() {
     if (hasRecordedScore(match.homeScore, match.awayScore)) return false
     return getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore) !== 'finished'
   })
-  const results = sortedMatches.filter((match) => hasRecordedScore(match.homeScore, match.awayScore))
+  const results = sortedMatches.filter((match) => {
+    if (hasRecordedScore(match.homeScore, match.awayScore)) return true
+    return (
+      match.status !== 'pending' &&
+      match.status !== 'declined' &&
+      getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore) ===
+        'finished'
+    )
+  })
 
   return (
     <Stack spacing={2.2} sx={{ maxWidth: 980, mx: 'auto', width: '100%' }}>
@@ -250,14 +268,23 @@ function MatchCard({ match, teamName }: { match: MatchAnnouncement; teamName: st
   )
   const isPending = match.status === 'pending'
   const isDeclined = match.status === 'declined'
-  const statusLabel = isPending ? 'Awaiting reply' : isDeclined ? 'Declined' : getMatchStatusLabel(runtimeStatus)
+  const statusLabel = isPending
+    ? 'Awaiting reply'
+    : isDeclined
+      ? 'Declined'
+      : hasRecordedScore(match.homeScore, match.awayScore)
+        ? getMatchStatusLabel(runtimeStatus)
+        : runtimeStatus === 'finished'
+          ? 'Played · no result'
+          : getMatchStatusLabel(runtimeStatus)
   const length = formatMatchLength(match)
-  const teamKey = teamName.toLowerCase()
-  const isHome = match.homeTeam.toLowerCase() === teamKey
+  const isIntraClub =
+    belongsToClub(match.homeTeam, teamName) && belongsToClub(match.awayTeam, teamName)
+  const isHome = belongsToClub(match.homeTeam, teamName) && !isIntraClub
   const ownScore = isHome ? match.homeScore : match.awayScore
   const otherScore = isHome ? match.awayScore : match.homeScore
   const outcome =
-    !hasRecordedScore(match.homeScore, match.awayScore)
+    isIntraClub || !hasRecordedScore(match.homeScore, match.awayScore)
       ? null
       : Number(ownScore) > Number(otherScore)
         ? 'W'
