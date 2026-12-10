@@ -50,6 +50,7 @@ import { TopToast } from './TopToast'
 import type { ToastMessage } from './TopToast'
 import { SPORTS, isIndividualSport } from '../lib/sports'
 import { isManagementRole } from '../lib/roles'
+import { toDateTimeInputValue } from '../lib/matchFormat'
 import { fileToAvatarDataUrl } from '../lib/avatar'
 import { validateTeamContact } from '../lib/phone'
 import { useI18n } from '../lib/i18n'
@@ -882,11 +883,8 @@ export function Layout() {
   ]
 
   const openInviteReschedule = (matchId: string, kickoff: string) => {
-    const date = new Date(kickoff)
     setRescheduleInviteId(matchId)
-    setRescheduleInviteKickoff(
-      Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 16) : '',
-    )
+    setRescheduleInviteKickoff(toDateTimeInputValue(kickoff))
     setRescheduleInviteError('')
   }
 
@@ -2713,7 +2711,7 @@ export function Layout() {
               onChange={(event) => setRescheduleInviteKickoff(event.target.value)}
               slotProps={{
                 inputLabel: { shrink: true },
-                htmlInput: { min: new Date().toISOString().slice(0, 16) },
+                htmlInput: { min: toDateTimeInputValue(new Date()) },
               }}
             />
             <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary' }}>

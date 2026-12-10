@@ -10,6 +10,7 @@ import {
   isRaceSport,
   isSetSport,
   isValidRaceTo,
+  toDateTimeInputValue,
 } from '../lib/matchFormat'
 import type { MatchAnnouncement } from '../types'
 
@@ -206,7 +207,7 @@ export function MatchForm({
           onChange={(event) => setKickoff(event.target.value)}
           slotProps={{
             inputLabel: { shrink: true },
-            htmlInput: { min: new Date().toISOString().slice(0, 16) },
+            htmlInput: { min: toDateTimeInputValue(new Date()) },
           }}
           required
           fullWidth

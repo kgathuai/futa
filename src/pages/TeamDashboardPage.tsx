@@ -36,6 +36,7 @@ import {
   isRaceSport,
   isSetSport,
   isValidRaceTo,
+  toDateTimeInputValue,
 } from '../lib/matchFormat'
 
 interface AuthOutletContext {
@@ -1502,7 +1503,7 @@ export function TeamDashboardPage() {
                         }
                         slotProps={{
                           inputLabel: { shrink: true },
-                          htmlInput: { min: new Date().toISOString().slice(0, 16) },
+                          htmlInput: { min: toDateTimeInputValue(new Date()) },
                         }}
                         sx={{ '& .MuiInputBase-input': { fontSize: '0.74rem' } }}
                       />

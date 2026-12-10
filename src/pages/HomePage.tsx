@@ -25,6 +25,7 @@ import {
   isRaceSport,
   isSetSport,
   isValidRaceTo,
+  toDateTimeInputValue,
 } from '../lib/matchFormat'
 import { CardSkeleton } from '../components/LoadingSkeleton'
 
@@ -290,7 +291,7 @@ export function HomePage() {
 
   const openMatchEditor = (match: MatchAnnouncement) => {
     setEditingMatch(match)
-    setEditKickoff(new Date(match.kickoff).toISOString().slice(0, 16))
+    setEditKickoff(toDateTimeInputValue(match.kickoff))
     setEditVenue(match.venue)
     const duration = Number(match.durationMinutes)
     setEditDuration(String(duration > 0 ? duration : 90))
@@ -310,7 +311,7 @@ export function HomePage() {
     }
     const isCreator = Boolean(loggedInAccountId) && editingMatch.createdByAccountId === loggedInAccountId
     const kickoffUnchanged =
-      editKickoff === new Date(editingMatch.kickoff).toISOString().slice(0, 16)
+      editKickoff === toDateTimeInputValue(editingMatch.kickoff)
     if (new Date(editKickoff).getTime() <= Date.now() && !(isCreator && kickoffUnchanged)) {
       setEditError('Pick a kickoff time in the future.')
       return
@@ -598,7 +599,7 @@ export function HomePage() {
               onChange={(event) => setEditKickoff(event.target.value)}
               slotProps={{
                 inputLabel: { shrink: true },
-                htmlInput: { min: new Date().toISOString().slice(0, 16) },
+                htmlInput: { min: toDateTimeInputValue(new Date()) },
               }}
             />
             <TextField

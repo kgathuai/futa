@@ -52,3 +52,14 @@ export function formatMatchLength(match: {
 
   return match.durationMinutes ? `${match.durationMinutes} min` : ''
 }
+
+
+/** Local `datetime-local` value (YYYY-MM-DDTHH:mm) for a date or ISO string. */
+export const toDateTimeInputValue = (value: string | Date) => {
+  const date = value instanceof Date ? value : new Date(value)
+  if (!Number.isFinite(date.getTime())) {
+    return ''
+  }
+  const pad = (part: number) => String(part).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
