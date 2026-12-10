@@ -1,4 +1,4 @@
-import type { AdminAccount, FriendlyRequest, MatchGoalInput, NotificationItem, Player, RefereeSummary, RescheduleRequest, ResultReport, TeamInviteInfo, TeamJoinRequest, TeamMember, TeamMemberInvite, TeamProfile, TournamentItem, TournamentPayment, TournamentStatus } from '../types'
+import type { AdminAccount, FriendlyRequest, MatchGoalInput, NotificationItem, Player, RefereeSummary, RescheduleRequest, ResultReport, TeamInviteInfo, TeamJoinRequest, TeamMember, TeamMemberInvite, TeamProfile, TournamentItem, TournamentPayment, TournamentStats, TournamentStatus } from '../types'
 import type { TeamSummary } from '../types'
 import type { MatchAnnouncement } from '../types'
 
@@ -476,6 +476,8 @@ export const api = {
       method: 'POST',
       token,
     }),
+  getTournamentStats: (tournamentId: string) =>
+    request<TournamentStats>(`/api/tournaments/${encodeURIComponent(tournamentId)}/stats`),
   getFixtures: (tournamentId: string) =>
     request<MatchAnnouncement[]>(`/api/tournaments/${tournamentId}/fixtures`, {
       token: localStorage.getItem(AUTH_TOKEN_KEY),

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Alert, Autocomplete, Avatar, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
-import type { MatchAnnouncement, TournamentItem, TournamentStatus } from '../types'
+import type { MatchAnnouncement, TournamentItem, TournamentStats, TournamentStatus } from '../types'
 import { FixturesTab } from '../components/FixturesTab'
 import { SportFilterBar } from '../components/SportFilterBar'
 import { SPORTS, isIndividualSport } from '../lib/sports'
@@ -66,6 +66,9 @@ export function TournamentsPage() {
   const [manageTeamsSelection, setManageTeamsSelection] = useState<string[]>([])
   const [isSavingTeams, setIsSavingTeams] = useState(false)
   const [teamsDialogError, setTeamsDialogError] = useState('')
+  const [stats, setStats] = useState<TournamentStats | null>(null)
+  const [isLoadingStats, setIsLoadingStats] = useState(false)
+  const [selectedRound, setSelectedRound] = useState<number | null>(null)
   useAutoHide(message, () => setMessage(''))
   useAutoHide(generateError, () => setGenerateError(''))
   const normalizedRole = loggedInRole?.trim().toLowerCase() ?? ''
@@ -127,6 +130,34 @@ export function TournamentsPage() {
     : loggedInTeam?.trim() || ''
   const canRegisterSelected = Boolean(loggedInUser) && (selectedIsIndividual || canRegisterTeam)
   const isOwner = Boolean(loggedInTeam && selectedTournament?.ownerTeam === loggedInTeam)
+  useEffect(() => {
+    if (!selectedTournament) {
+      setStats(null)
+      setSelectedRound(null)
+      return
+    }
+
+    let active = true
+    setIsLoadingStats(true)
+    void api
+      .getTournamentStats(selectedTournament.id)
+      .then((response) => {
+        if (!active) return
+        setStats(response)
+        setSelectedRound(response.rounds.length ? response.rounds[response.rounds.length - 1].round : null)
+      })
+      .catch(() => {
+        if (active) setStats(null)
+      })
+      .finally(() => {
+        if (active) setIsLoadingStats(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [selectedTournament])
+
   const selectedTournamentTeams = useMemo(
     () => selectedTournament?.registeredTeams ?? [],
     [selectedTournament],
@@ -143,6 +174,9 @@ export function TournamentsPage() {
   )
 
   const selectedTournamentStandings = useMemo(() => {
+    if (stats?.standings) {
+      return stats.standings
+    }
     if (!selectedTournament) {
       return [] as Array<{
         team: string
@@ -257,6 +291,9 @@ export function TournamentsPage() {
 
   // Share of this tournament's scheduled fixtures that have a recorded result.
   const selectedTournamentEfficiency = useMemo(() => {
+    if (stats) {
+      return stats.efficiency
+    }
     if (!selectedTournament) {
       return 0
     }
@@ -286,6 +323,9 @@ export function TournamentsPage() {
   }, [selectedTournamentTeams.length])
   // MVP = best goals + assists contribution across this tournament's fixtures.
   const mvpPreview = useMemo(() => {
+    if (stats) {
+      return stats.mvp
+    }
     if (!selectedTournament) {
       return null
     }
@@ -334,6 +374,9 @@ export function TournamentsPage() {
   }, [matches, selectedTournament, sortedSelectedTournamentTeams])
 
   const tournamentStats = useMemo(() => {
+    if (stats) {
+      return { scorers: stats.scorers, assists: stats.assists }
+    }
     const scorerMap = new Map<string, { player: string; team: string; goals: number }>()
     const assistMap = new Map<string, { player: string; team: string; assists: number }>()
 
@@ -1683,6 +1726,154 @@ export function TournamentsPage() {
                   </CardContent>
                 </Card>
               ))}
+
+              {isLoadingStats ? (
+                <Typography sx={{ fontSize: '0.8rem', color: 'text.secondary' }}>
+                  Loading tournament statistics…
+                </Typography>
+              ) : stats ? (
+                <>
+                  <Box
+                    sx={{
+                      gridColumn: '1 / -1',
+                      display: 'grid',
+                      gap: 1,
+                      gridTemplateColumns: { xs: 'repeat(2, minmax(0,1fr))', md: 'repeat(4, minmax(0,1fr))' },
+                    }}
+                  >
+                    {[
+                      { label: 'MATCHES', value: `${stats.totals.played}/${stats.totals.scheduled}` },
+                      { label: 'GOALS', value: stats.totals.goals },
+                      { label: 'AVG GOALS / MATCH', value: stats.totals.avgGoalsPerMatch },
+                      { label: 'COMPLETION', value: `${stats.efficiency}%` },
+                    ].map((tile) => (
+                      <Card key={tile.label} variant="outlined" sx={{ borderColor: 'rgba(170,186,212,0.18)' }}>
+                        <CardContent sx={{ p: 1.6, '&:last-child': { pb: 1.6 } }}>
+                          <Typography sx={{ fontSize: '0.56rem', letterSpacing: '0.1em', fontWeight: 800, color: 'text.secondary' }}>
+                            {tile.label}
+                          </Typography>
+                          <Typography sx={{ fontSize: '1.15rem', fontWeight: 800, mt: 0.2 }}>{tile.value}</Typography>
+                        </CardContent>
+                      </Card>
+                    ))}
+                  </Box>
+
+                  {stats.totals.biggestWin && (
+                    <Card variant="outlined" sx={{ gridColumn: '1 / -1', borderColor: 'rgba(170,186,212,0.18)' }}>
+                      <CardContent sx={{ p: 1.6, '&:last-child': { pb: 1.6 } }}>
+                        <Typography sx={{ fontSize: '0.56rem', letterSpacing: '0.1em', fontWeight: 800, color: 'text.secondary' }}>
+                          BIGGEST WIN
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.9rem', fontWeight: 800, mt: 0.3 }}>
+                          {stats.totals.biggestWin.homeTeam} {stats.totals.biggestWin.homeScore} –{' '}
+                          {stats.totals.biggestWin.awayScore} {stats.totals.biggestWin.awayTeam}
+                        </Typography>
+                        <Typography sx={{ fontSize: '0.7rem', color: 'text.secondary' }}>
+                          Margin {stats.totals.biggestWin.margin} ·{' '}
+                          {new Date(stats.totals.biggestWin.kickoff).toLocaleDateString()}
+                        </Typography>
+                      </CardContent>
+                    </Card>
+                  )}
+
+                  <Card variant="outlined" sx={{ borderColor: 'rgba(170,186,212,0.18)' }}>
+                    <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.3, borderBottom: '1px solid rgba(159,176,201,0.1)' }}>
+                        <Typography sx={{ fontWeight: 800, fontSize: '0.9rem' }}>Discipline</Typography>
+                        <Chip size="small" label="CARDS" sx={{ bgcolor: 'rgba(255,255,255,0.06)', fontSize: '0.6rem', fontWeight: 700 }} />
+                      </Stack>
+                      {stats.discipline.length === 0 ? (
+                        <Typography sx={{ px: 2, py: 2.2, fontSize: '0.78rem', color: 'text.secondary' }}>
+                          No cards recorded yet.
+                        </Typography>
+                      ) : (
+                        stats.discipline.map((row) => (
+                          <Box key={row.team} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 44px 44px', gap: 1, px: 2, py: 0.9, borderTop: '1px solid rgba(159,176,201,0.07)' }}>
+                            <Typography sx={{ fontSize: '0.8rem', fontWeight: 700 }} noWrap>{row.team}</Typography>
+                            <Typography sx={{ fontSize: '0.78rem', textAlign: 'center', color: '#f4b84f' }}>{row.yellow}</Typography>
+                            <Typography sx={{ fontSize: '0.78rem', textAlign: 'center', color: '#f16f77' }}>{row.red}</Typography>
+                          </Box>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  <Card variant="outlined" sx={{ borderColor: 'rgba(170,186,212,0.18)' }}>
+                    <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+                      <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.3, borderBottom: '1px solid rgba(159,176,201,0.1)' }}>
+                        <Typography sx={{ fontWeight: 800, fontSize: '0.9rem' }}>Best defence</Typography>
+                        <Chip size="small" label="CLEAN SHEETS" sx={{ bgcolor: 'rgba(255,255,255,0.06)', fontSize: '0.6rem', fontWeight: 700 }} />
+                      </Stack>
+                      {stats.defence.length === 0 ? (
+                        <Typography sx={{ px: 2, py: 2.2, fontSize: '0.78rem', color: 'text.secondary' }}>
+                          No completed matches yet.
+                        </Typography>
+                      ) : (
+                        stats.defence.slice(0, 8).map((row) => (
+                          <Box key={row.team} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 44px 44px', gap: 1, px: 2, py: 0.9, borderTop: '1px solid rgba(159,176,201,0.07)' }}>
+                            <Typography sx={{ fontSize: '0.8rem', fontWeight: 700 }} noWrap>{row.team}</Typography>
+                            <Typography sx={{ fontSize: '0.78rem', textAlign: 'center', fontWeight: 800 }}>{row.cleanSheets}</Typography>
+                            <Typography sx={{ fontSize: '0.78rem', textAlign: 'center', color: 'text.secondary' }}>{row.goalsAgainst}</Typography>
+                          </Box>
+                        ))
+                      )}
+                    </CardContent>
+                  </Card>
+
+                  {stats.rounds.length > 0 && (
+                    <Card variant="outlined" sx={{ gridColumn: '1 / -1', borderColor: 'rgba(170,186,212,0.18)' }}>
+                      <CardContent sx={{ p: 0, '&:last-child': { pb: 0 } }}>
+                        <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', px: 2, py: 1.3, borderBottom: '1px solid rgba(159,176,201,0.1)', gap: 1, flexWrap: 'wrap' }}>
+                          <Typography sx={{ fontWeight: 800, fontSize: '0.9rem' }}>Table by round</Typography>
+                          <TextField
+                            select
+                            size="small"
+                            label="After round"
+                            value={String(selectedRound ?? '')}
+                            onChange={(event) => setSelectedRound(Number(event.target.value))}
+                            sx={{ minWidth: 130 }}
+                          >
+                            {stats.rounds.map((round) => (
+                              <MenuItem key={round.round} value={String(round.round)}>
+                                Round {round.round}
+                              </MenuItem>
+                            ))}
+                          </TextField>
+                        </Stack>
+                        {(() => {
+                          const round =
+                            stats.rounds.find((entry) => entry.round === selectedRound) ??
+                            stats.rounds[stats.rounds.length - 1]
+                          return (
+                            <>
+                              <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) repeat(6, 34px)', gap: 0.6, px: 2, py: 0.8, borderBottom: '1px solid rgba(159,176,201,0.08)' }}>
+                                {['TEAM', 'P', 'W', 'D', 'L', 'GD', 'PTS'].map((heading) => (
+                                  <Typography key={heading} sx={{ fontSize: '0.56rem', fontWeight: 800, letterSpacing: '0.08em', color: 'text.secondary', textAlign: heading === 'TEAM' ? 'left' : 'center' }}>
+                                    {heading}
+                                  </Typography>
+                                ))}
+                              </Box>
+                              {round.standings.map((row) => (
+                                <Box key={`round-${round.round}-${row.team}`} sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) repeat(6, 34px)', gap: 0.6, px: 2, py: 0.75, borderTop: '1px solid rgba(159,176,201,0.06)' }}>
+                                  <Typography sx={{ fontSize: '0.78rem', fontWeight: 700 }} noWrap>{row.team}</Typography>
+                                  <Typography sx={{ fontSize: '0.76rem', textAlign: 'center' }}>{row.played}</Typography>
+                                  <Typography sx={{ fontSize: '0.76rem', textAlign: 'center' }}>{row.won}</Typography>
+                                  <Typography sx={{ fontSize: '0.76rem', textAlign: 'center' }}>{row.drawn}</Typography>
+                                  <Typography sx={{ fontSize: '0.76rem', textAlign: 'center' }}>{row.lost}</Typography>
+                                  <Typography sx={{ fontSize: '0.76rem', textAlign: 'center', color: row.goalDifference >= 0 ? '#adff0f' : '#f16f77' }}>
+                                    {row.goalDifference >= 0 ? `+${row.goalDifference}` : row.goalDifference}
+                                  </Typography>
+                                  <Typography sx={{ fontSize: '0.78rem', textAlign: 'center', fontWeight: 800 }}>{row.points}</Typography>
+                                </Box>
+                              ))}
+                            </>
+                          )
+                        })()}
+                      </CardContent>
+                    </Card>
+                  )}
+                </>
+              ) : null}
             </Box>
           )}
 

@@ -309,3 +309,48 @@ export interface TeamMemberInvite {
   role: 'player' | 'fan' | string
   createdAt: string
 }
+
+
+export interface TournamentStandingRow {
+  team: string
+  played: number
+  won: number
+  drawn: number
+  lost: number
+  goalsFor: number
+  goalsAgainst: number
+  goalDifference: number
+  points: number
+  form: Array<'W' | 'D' | 'L'>
+}
+
+export interface TournamentStats {
+  totals: {
+    scheduled: number
+    played: number
+    goals: number
+    avgGoalsPerMatch: number
+    biggestWin: {
+      homeTeam: string
+      awayTeam: string
+      homeScore: number
+      awayScore: number
+      margin: number
+      kickoff: string
+    } | null
+  }
+  standings: TournamentStandingRow[]
+  rounds: Array<{
+    round: number
+    scheduled: number
+    played: number
+    goals: number
+    standings: TournamentStandingRow[]
+  }>
+  discipline: Array<{ team: string; yellow: number; red: number }>
+  defence: Array<{ team: string; played: number; cleanSheets: number; goalsAgainst: number }>
+  scorers: Array<{ player: string; team: string; goals: number }>
+  assists: Array<{ player: string; team: string; assists: number }>
+  mvp: { player: string; team: string; goals: number; assists: number } | null
+  efficiency: number
+}

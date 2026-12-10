@@ -2418,8 +2418,9 @@ export const store = {
       createdByAccountId: payload.createdByAccountId,
       referee: payload.referee?.trim() || '',
       intraSquad: Boolean(payload.intraSquad),
-      // Cross-club fixtures wait for the invited team to accept.
-      status: payload.intraSquad ? 'scheduled' : 'pending',
+      // Tournament fixtures are drawn by the organiser; only standalone
+      // cross-club invitations wait for the other team to accept.
+      status: payload.intraSquad || payload.tournamentId ? 'scheduled' : 'pending',
       comments: payload.comment?.trim()
         ? [
             {

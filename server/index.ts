@@ -1820,6 +1820,315 @@ function groupStageFixtures(teams: string[], groupSize = 4): Fixture[] {
 }
 
 // ─── GET /api/tournaments/:id/fixtures ───────────────────────────────────────
+app.get('/api/tournaments/:tournamentId/stats', async (req, res) => {
+  const tournamentId = String(req.params.tournamentId ?? '').trim()
+  const tournament = await store.getTournamentById(tournamentId)
+  if (!tournament) {
+    res.status(404).json({ error: 'Tournament not found.' })
+    return
+  }
+
+  const registeredTeams: string[] = Array.isArray((tournament as { registeredTeams?: string[] }).registeredTeams)
+    ? ((tournament as { registeredTeams?: string[] }).registeredTeams as string[])
+    : []
+  const tournamentSport = String((tournament as { sport?: string }).sport ?? '')
+  const teamSet = new Set(registeredTeams)
+  const tournamentFixtures = (await store.getFixturesForTournament(tournamentId)) as Array<Record<string, unknown>>
+  const fixtures = tournamentFixtures.length
+    ? tournamentFixtures
+    : ((await store.getMatches()) as Array<Record<string, unknown>>).filter(
+        (match) =>
+          match.sport === tournamentSport &&
+          teamSet.has(String(match.homeTeam ?? '')) &&
+          teamSet.has(String(match.awayTeam ?? '')),
+      )
+
+  type Row = {
+    team: string
+    played: number
+    won: number
+    drawn: number
+    lost: number
+    goalsFor: number
+    goalsAgainst: number
+    goalDifference: number
+    points: number
+    form: Array<'W' | 'D' | 'L'>
+  }
+  type Result = { team: string; kickoff: number; outcome: 'W' | 'D' | 'L' }
+
+  const scoreOf = (match: Record<string, unknown>) => ({
+    home: Number(match.homeScore),
+    away: Number(match.awayScore),
+  })
+  const isPlayed = (match: Record<string, unknown>) =>
+    Number.isFinite(match.homeScore as number) && Number.isFinite(match.awayScore as number)
+
+  const emptyRows = () =>
+    new Map<string, Row>(
+      registeredTeams.map((teamName) => [
+        teamName,
+        {
+          team: teamName,
+          played: 0,
+          won: 0,
+          drawn: 0,
+          lost: 0,
+          goalsFor: 0,
+          goalsAgainst: 0,
+          goalDifference: 0,
+          points: 0,
+          form: [],
+        },
+      ]),
+    )
+
+  const buildStandings = (rows: Map<string, Row>, results: Result[]) => {
+    const formByTeam = new Map<string, Array<{ kickoff: number; outcome: 'W' | 'D' | 'L' }>>()
+    for (const result of results) {
+      const list = formByTeam.get(result.team) ?? []
+      list.push({ kickoff: result.kickoff, outcome: result.outcome })
+      formByTeam.set(result.team, list)
+    }
+
+    for (const row of rows.values()) {
+      row.goalDifference = row.goalsFor - row.goalsAgainst
+      row.form = (formByTeam.get(row.team) ?? [])
+        .sort((a, b) => b.kickoff - a.kickoff)
+        .slice(0, 5)
+        .map((entry) => entry.outcome)
+    }
+
+    return [...rows.values()].sort((a, b) => {
+      if (b.points !== a.points) return b.points - a.points
+      if (b.goalDifference !== a.goalDifference) return b.goalDifference - a.goalDifference
+      if (b.goalsFor !== a.goalsFor) return b.goalsFor - a.goalsFor
+      return a.team.localeCompare(b.team, undefined, { sensitivity: 'base' })
+    })
+  }
+
+  const playedFixtures = fixtures.filter(isPlayed)
+  const rows = emptyRows()
+  const results: Result[] = []
+
+  for (const match of playedFixtures) {
+    const homeTeam = String(match.homeTeam ?? '')
+    const awayTeam = String(match.awayTeam ?? '')
+    const home = rows.get(homeTeam)
+    const away = rows.get(awayTeam)
+    if (!home || !away) continue
+    const { home: homeScore, away: awayScore } = scoreOf(match)
+    const kickoff = new Date(String(match.kickoff ?? '')).getTime() || 0
+
+    home.played += 1
+    away.played += 1
+    home.goalsFor += homeScore
+    home.goalsAgainst += awayScore
+    away.goalsFor += awayScore
+    away.goalsAgainst += homeScore
+
+    if (homeScore > awayScore) {
+      home.won += 1
+      home.points += 3
+      away.lost += 1
+    } else if (awayScore > homeScore) {
+      away.won += 1
+      away.points += 3
+      home.lost += 1
+    } else {
+      home.drawn += 1
+      away.drawn += 1
+      home.points += 1
+      away.points += 1
+    }
+
+    results.push(
+      { team: homeTeam, kickoff, outcome: homeScore > awayScore ? 'W' : homeScore === awayScore ? 'D' : 'L' },
+      { team: awayTeam, kickoff, outcome: awayScore > homeScore ? 'W' : homeScore === awayScore ? 'D' : 'L' },
+    )
+  }
+
+  const standings = buildStandings(rows, results)
+
+  // Tournament-wide totals.
+  const totalGoals = playedFixtures.reduce((sum, match) => sum + scoreOf(match).home + scoreOf(match).away, 0)
+  let biggestWin: {
+    homeTeam: string
+    awayTeam: string
+    homeScore: number
+    awayScore: number
+    margin: number
+    kickoff: string
+  } | null = null
+  for (const match of playedFixtures) {
+    const { home, away } = scoreOf(match)
+    const margin = Math.abs(home - away)
+    if (margin > 0 && (!biggestWin || margin > biggestWin.margin)) {
+      biggestWin = {
+        homeTeam: String(match.homeTeam ?? ''),
+        awayTeam: String(match.awayTeam ?? ''),
+        homeScore: home,
+        awayScore: away,
+        margin,
+        kickoff: String(match.kickoff ?? ''),
+      }
+    }
+  }
+
+  // Goals + assists.
+  const scorerMap = new Map<string, { player: string; team: string; goals: number }>()
+  const assistMap = new Map<string, { player: string; team: string; assists: number }>()
+  for (const match of fixtures) {
+    const goals = Array.isArray(match.goals) ? (match.goals as Array<Record<string, unknown>>) : []
+    for (const goal of goals) {
+      const scorer = String(goal.scorer ?? '').trim()
+      const team = String(goal.team ?? '').trim()
+      if (!scorer) continue
+      const scorerKey = `${team}::${scorer.toLowerCase()}`
+      const scorerRow = scorerMap.get(scorerKey) ?? { player: scorer, team, goals: 0 }
+      scorerRow.goals += 1
+      scorerMap.set(scorerKey, scorerRow)
+
+      const assist = String(goal.assist ?? '').trim()
+      if (assist) {
+        const assistKey = `${team}::${assist.toLowerCase()}`
+        const assistRow = assistMap.get(assistKey) ?? { player: assist, team, assists: 0 }
+        assistRow.assists += 1
+        assistMap.set(assistKey, assistRow)
+      }
+    }
+  }
+
+  const scorers = [...scorerMap.values()]
+    .sort((a, b) => b.goals - a.goals || a.player.localeCompare(b.player))
+    .slice(0, 10)
+  const assists = [...assistMap.values()]
+    .sort((a, b) => b.assists - a.assists || a.player.localeCompare(b.player))
+    .slice(0, 10)
+
+  const contributions = new Map<string, { player: string; team: string; goals: number; assists: number }>()
+  for (const row of scorerMap.values()) {
+    contributions.set(`${row.team}::${row.player.toLowerCase()}`, { ...row, assists: 0 })
+  }
+  for (const row of assistMap.values()) {
+    const key = `${row.team}::${row.player.toLowerCase()}`
+    const existing = contributions.get(key)
+    if (existing) existing.assists = row.assists
+    else contributions.set(key, { player: row.player, team: row.team, goals: 0, assists: row.assists })
+  }
+  const mvp =
+    [...contributions.values()].sort(
+      (a, b) => b.goals + b.assists - (a.goals + a.assists) || b.goals - a.goals || a.player.localeCompare(b.player),
+    )[0] ?? null
+
+  // Discipline and clean sheets.
+  const disciplineMap = new Map<string, { team: string; yellow: number; red: number }>()
+  for (const match of fixtures) {
+    const events = Array.isArray(match.events) ? (match.events as Array<Record<string, unknown>>) : []
+    for (const event of events) {
+      const type = String(event.type ?? '').toLowerCase()
+      if (type !== 'yellow' && type !== 'red') continue
+      const team = String(event.team ?? '').trim()
+      if (!team) continue
+      const row = disciplineMap.get(team) ?? { team, yellow: 0, red: 0 }
+      if (type === 'yellow') row.yellow += 1
+      else row.red += 1
+      disciplineMap.set(team, row)
+    }
+  }
+  const discipline = [...disciplineMap.values()].sort(
+    (a, b) => b.red - a.red || b.yellow - a.yellow || a.team.localeCompare(b.team),
+  )
+
+  const defenceMap = new Map<string, { team: string; played: number; cleanSheets: number; goalsAgainst: number }>()
+  for (const match of playedFixtures) {
+    const homeTeam = String(match.homeTeam ?? '')
+    const awayTeam = String(match.awayTeam ?? '')
+    const { home, away } = scoreOf(match)
+    for (const [team, conceded] of [
+      [homeTeam, away],
+      [awayTeam, home],
+    ] as Array<[string, number]>) {
+      const row = defenceMap.get(team) ?? { team, played: 0, cleanSheets: 0, goalsAgainst: 0 }
+      row.played += 1
+      row.goalsAgainst += conceded
+      if (conceded === 0) row.cleanSheets += 1
+      defenceMap.set(team, row)
+    }
+  }
+  const defence = [...defenceMap.values()].sort(
+    (a, b) => b.cleanSheets - a.cleanSheets || a.goalsAgainst - b.goalsAgainst || a.team.localeCompare(b.team),
+  )
+
+  // Cumulative table after each round.
+  const roundNumbers = [...new Set(fixtures.map((match) => Number(match.round) || 1))].sort((a, b) => a - b)
+  const rounds = roundNumbers.map((round) => {
+    const upTo = playedFixtures.filter((match) => (Number(match.round) || 1) <= round)
+    const roundRows = emptyRows()
+    const roundResults: Result[] = []
+    for (const match of upTo) {
+      const homeTeam = String(match.homeTeam ?? '')
+      const awayTeam = String(match.awayTeam ?? '')
+      const home = roundRows.get(homeTeam)
+      const away = roundRows.get(awayTeam)
+      if (!home || !away) continue
+      const { home: homeScore, away: awayScore } = scoreOf(match)
+      const kickoff = new Date(String(match.kickoff ?? '')).getTime() || 0
+      home.played += 1
+      away.played += 1
+      home.goalsFor += homeScore
+      home.goalsAgainst += awayScore
+      away.goalsFor += awayScore
+      away.goalsAgainst += homeScore
+      if (homeScore > awayScore) {
+        home.won += 1
+        home.points += 3
+        away.lost += 1
+      } else if (awayScore > homeScore) {
+        away.won += 1
+        away.points += 3
+        home.lost += 1
+      } else {
+        home.drawn += 1
+        away.drawn += 1
+        home.points += 1
+        away.points += 1
+      }
+      roundResults.push(
+        { team: homeTeam, kickoff, outcome: homeScore > awayScore ? 'W' : homeScore === awayScore ? 'D' : 'L' },
+        { team: awayTeam, kickoff, outcome: awayScore > homeScore ? 'W' : homeScore === awayScore ? 'D' : 'L' },
+      )
+    }
+    const scheduled = fixtures.filter((match) => (Number(match.round) || 1) === round)
+    const played = scheduled.filter(isPlayed)
+    return {
+      round,
+      scheduled: scheduled.length,
+      played: played.length,
+      goals: played.reduce((sum, match) => sum + scoreOf(match).home + scoreOf(match).away, 0),
+      standings: buildStandings(roundRows, roundResults),
+    }
+  })
+
+  res.json({
+    totals: {
+      scheduled: fixtures.length,
+      played: playedFixtures.length,
+      goals: totalGoals,
+      avgGoalsPerMatch: playedFixtures.length ? Math.round((totalGoals / playedFixtures.length) * 100) / 100 : 0,
+      biggestWin,
+    },
+    standings,
+    rounds,
+    discipline,
+    defence,
+    scorers,
+    assists,
+    mvp,
+    efficiency: fixtures.length ? Math.round((playedFixtures.length / fixtures.length) * 100) : 0,
+  })
+})
+
 app.get('/api/tournaments/:tournamentId/fixtures', async (req, res) => {
   const tournamentId = req.params.tournamentId?.trim()
   if (!tournamentId) {
