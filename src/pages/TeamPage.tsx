@@ -202,12 +202,17 @@ function TeamRow({
         <Box sx={{ minWidth: 0 }}>
           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', minWidth: 0 }}>
             <Typography
+              component={Link}
+              to={`/team/${encodeURIComponent(team.name)}`}
               sx={{
                 fontSize: '0.82rem',
                 fontWeight: 800,
                 whiteSpace: 'nowrap',
                 overflow: 'hidden',
                 textOverflow: 'ellipsis',
+                color: 'inherit',
+                textDecoration: 'none',
+                '&:hover': { color: '#4ce3a3' },
               }}
             >
               {team.name}
@@ -272,7 +277,31 @@ function TeamRow({
         <Meta label="GROUND" value={team.homeGround || 'Not set'} />
       </Box>
 
-      <Box sx={{ display: 'flex', justifyContent: { xs: 'flex-start', md: 'flex-end' }, mt: { xs: 1.1, md: 0 } }}>
+      <Box
+        sx={{
+          display: 'flex',
+          gap: 0.6,
+          justifyContent: { xs: 'flex-start', md: 'flex-end' },
+          mt: { xs: 1.1, md: 0 },
+          flexWrap: 'wrap',
+        }}
+      >
+        <Button
+          component={Link}
+          to={`/team/${encodeURIComponent(team.name)}`}
+          variant="text"
+          size="small"
+          sx={{
+            fontSize: '0.64rem',
+            fontWeight: 800,
+            py: 0.3,
+            px: 1,
+            whiteSpace: 'nowrap',
+            color: '#a7afc2',
+          }}
+        >
+          Matches
+        </Button>
         {highlighted ? (
           <Typography sx={{ fontSize: '0.6rem', color: '#4ce3a3', fontWeight: 800, alignSelf: 'center' }}>
             YOUR TEAM
