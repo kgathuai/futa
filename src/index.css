@@ -24,8 +24,16 @@ html {
   color-scheme: dark;
 }
 
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
 body {
   margin: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   font-family: var(--body);
   font-size: 0.92rem;
   color: var(--text);

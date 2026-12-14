@@ -1026,7 +1026,15 @@ export function Layout() {
   }
 
   return (
-    <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', display: 'flex', flexDirection: 'column', overflowX: 'clip' }}>
+    <Box
+      sx={{
+        minHeight: '100vh',
+        width: '100%',
+        bgcolor: 'background.default',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
       <TopToast toast={toast} onClose={() => setToast(null)} />
       {isApiLoading && <LoadingBar fixed />}
       <AppBar
