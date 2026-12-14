@@ -174,6 +174,35 @@ export function ArchivePage() {
                     </Box>
                   </Stack>
 
+                  {((row.tournament.prizes ?? []).length > 0 || (row.tournament.awards ?? []).length > 0) && (
+                    <Box sx={{ mt: 1.2, pt: 1.2, borderTop: '1px dashed rgba(159,176,201,0.18)' }}>
+                      {(row.tournament.prizes ?? []).length > 0 && (
+                        <Typography sx={{ fontSize: '0.68rem', color: 'text.secondary', mt: 0.2 }}>
+                          <Box component="span" sx={{ fontWeight: 800, color: '#adff0f' }}>
+                            PRIZES:
+                          </Box>{' '}
+                          {(row.tournament.prizes ?? [])
+                            .slice(0, 4)
+                            .map(
+                              (prize, index) =>
+                                `${prize.position}${['st', 'nd', 'rd'][index] ?? 'th'} Ksh ${Number(
+                                  prize.amount,
+                                ).toLocaleString()}`,
+                            )
+                            .join(' · ')}
+                        </Typography>
+                      )}
+                      {(row.tournament.awards ?? []).map((award) => (
+                        <Typography key={award.id} sx={{ fontSize: '0.68rem', color: 'text.secondary', mt: 0.25 }}>
+                          <Box component="span" sx={{ fontWeight: 800, color: '#4ce3a3' }}>
+                            {award.title.toUpperCase()}:
+                          </Box>{' '}
+                          {award.category === 'player' ? `${award.player} (${award.team})` : award.team}
+                        </Typography>
+                      ))}
+                    </Box>
+                  )}
+
                   <Typography
                     component={RouterLink}
                     to={`/tournaments?tournament=${row.tournament.id}`}
