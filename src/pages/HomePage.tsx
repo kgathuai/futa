@@ -4,6 +4,8 @@ import FmdGoodOutlinedIcon from '@mui/icons-material/FmdGoodOutlined'
 import SportsSoccerOutlinedIcon from '@mui/icons-material/SportsSoccerOutlined'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
+import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
+import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import { useAppData } from '../context/AppContext'
 import type { MatchAnnouncement } from '../types'
 import { api } from '../lib/api'
@@ -58,6 +60,7 @@ export function HomePage() {
   const [selectedSport, setSelectedSport] = useState('All sports')
   const [selectedStatus, setSelectedStatus] = useState('All')
   const [showAnnounceForm, setShowAnnounceForm] = useState(false)
+  const [matchPage, setMatchPage] = useState(1)
   const [onlyMySports, setOnlyMySports] = useState(false)
   const [teamLogos, setTeamLogos] = useState<Record<string, string | undefined>>({})
   const [teamOptions, setTeamOptions] = useState<string[]>([])
@@ -421,6 +424,24 @@ export function HomePage() {
     return sportMatch && match.category === selectedStatus
   })
 
+  // Four rows of three cards per page on desktop; keeps the footer close while
+  // still letting people reach old fixtures through the pager.
+  const HOME_MATCHES_PER_PAGE = 12
+  const totalMatchPages = Math.max(1, Math.ceil(filteredMatches.length / HOME_MATCHES_PER_PAGE))
+  const safeMatchPage = Math.min(matchPage, totalMatchPages)
+  const pagedMatches = filteredMatches.slice(
+    (safeMatchPage - 1) * HOME_MATCHES_PER_PAGE,
+    safeMatchPage * HOME_MATCHES_PER_PAGE,
+  )
+
+  useEffect(() => {
+    setMatchPage(1)
+  }, [selectedSport, selectedStatus, onlyMySports])
+
+  useEffect(() => {
+    setMatchPage((prev) => Math.min(prev, totalMatchPages))
+  }, [totalMatchPages])
+
   return (
     <Stack spacing={3.25} sx={{ width: '100%' }}>
   
@@ -740,7 +761,7 @@ export function HomePage() {
       )}
 
       <Box sx={{ display: 'grid', gap: 1.2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
-        {!isLoading && filteredMatches.map((match) => {
+        {!isLoading && pagedMatches.map((match) => {
           const runtimeStatus = getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore)
           const isPendingInvite = match.status === 'pending'
           const isDeclinedInvite = match.status === 'declined'
@@ -930,6 +951,61 @@ export function HomePage() {
           )
         })}
       </Box>
+
+      {!isLoading && filteredMatches.length > HOME_MATCHES_PER_PAGE && (
+        <Stack
+          direction="row"
+          spacing={1}
+          sx={{ justifyContent: 'center', alignItems: 'center', mt: 0.5, flexWrap: 'wrap', rowGap: 0.8 }}
+        >
+          <Typography sx={{ fontSize: '0.68rem', color: 'text.secondary', mr: 1 }}>
+            Showing {(safeMatchPage - 1) * HOME_MATCHES_PER_PAGE + 1}–
+            {Math.min(safeMatchPage * HOME_MATCHES_PER_PAGE, filteredMatches.length)} of {filteredMatches.length} matches
+          </Typography>
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => setMatchPage((prev) => Math.max(1, prev - 1))}
+            disabled={safeMatchPage <= 1}
+            startIcon={<ChevronLeftRoundedIcon sx={{ fontSize: '1rem' }} />}
+            sx={{ minWidth: 0, px: 1.2, height: 30, fontSize: '0.7rem', textTransform: 'none' }}
+          >
+            Prev
+          </Button>
+          {Array.from({ length: totalMatchPages }, (_, index) => index + 1).map((page) => (
+            <Button
+              key={`home-match-page-${page}`}
+              size="small"
+              onClick={() => setMatchPage(page)}
+              sx={{
+                minWidth: 30,
+                width: 30,
+                height: 30,
+                p: 0,
+                fontSize: '0.7rem',
+                fontWeight: 800,
+                borderRadius: 1,
+                bgcolor: page === safeMatchPage ? '#4ce3a3' : 'transparent',
+                color: page === safeMatchPage ? '#07111f' : '#a7afc2',
+                border: '1px solid rgba(159,176,201,0.2)',
+                '&:hover': { bgcolor: page === safeMatchPage ? '#3ecf92' : 'rgba(255,255,255,0.04)' },
+              }}
+            >
+              {page}
+            </Button>
+          ))}
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={() => setMatchPage((prev) => Math.min(totalMatchPages, prev + 1))}
+            disabled={safeMatchPage >= totalMatchPages}
+            endIcon={<ChevronRightRoundedIcon sx={{ fontSize: '1rem' }} />}
+            sx={{ minWidth: 0, px: 1.2, height: 30, fontSize: '0.7rem', textTransform: 'none' }}
+          >
+            Next
+          </Button>
+        </Stack>
+      )}
     </Stack>
   )
 }
