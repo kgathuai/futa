@@ -141,11 +141,20 @@ export function ArchivePage() {
                     <Typography sx={{ fontWeight: 800, fontSize: '0.88rem' }} noWrap>
                       {row.tournament.name}
                     </Typography>
-                    <Chip
-                      size="small"
-                      label={row.tournament.sport.toUpperCase()}
-                      sx={{ height: 18, fontSize: '0.54rem', fontWeight: 800 }}
-                    />
+                    <Stack direction="row" spacing={0.6} sx={{ alignItems: 'center' }}>
+                      {row.tournament.archivedAt && (
+                        <Chip
+                          size="small"
+                          label="ARCHIVED"
+                          sx={{ height: 18, fontSize: '0.5rem', fontWeight: 800, bgcolor: 'rgba(159,176,201,0.14)' }}
+                        />
+                      )}
+                      <Chip
+                        size="small"
+                        label={row.tournament.sport.toUpperCase()}
+                        sx={{ height: 18, fontSize: '0.54rem', fontWeight: 800 }}
+                      />
+                    </Stack>
                   </Stack>
                   <Typography sx={{ color: 'text.secondary', fontSize: '0.7rem', mt: 0.3 }} noWrap>
                     {row.tournament.period} · {row.tournament.venue} · {row.tournament.registeredTeams.length} teams

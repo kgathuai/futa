@@ -30,6 +30,8 @@ export interface TournamentItem {
     team?: string
     player?: string
   }>
+  /** Set automatically when a finished tournament is a year old. */
+  archivedAt?: string
 }
 
 export interface TournamentPayment {

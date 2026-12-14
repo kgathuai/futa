@@ -125,9 +125,12 @@ export function TournamentsPage() {
       currentTournaments.filter(
         (t) =>
           (selectedSport === 'All sports' || t.sport === selectedSport) &&
-          (!onlyMySports || mySports.length === 0 || mySports.includes(t.sport)),
+          (!onlyMySports || mySports.length === 0 || mySports.includes(t.sport)) &&
+          // Archived tournaments live in the season archive, but a direct link
+          // to one still opens its page.
+          (!t.archivedAt || t.id === selectedTournamentId),
       ),
-    [currentTournaments, selectedSport, onlyMySports, mySports],
+    [currentTournaments, selectedSport, onlyMySports, mySports, selectedTournamentId],
   )
   const runningTournaments = useMemo(
     () => filteredTournaments.filter((tournament) => tournament.status === 'ongoing'),

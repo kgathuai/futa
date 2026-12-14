@@ -247,6 +247,8 @@ const tournamentSchema = new Schema(
     // Organiser-defined prize money by finishing position and award categories.
     prizes: { type: [Schema.Types.Mixed], required: false, default: [] },
     awards: { type: [Schema.Types.Mixed], required: false, default: [] },
+    // Finished tournaments older than a year move to the season archive.
+    archivedAt: { type: String, required: false },
   },
   { versionKey: false, timestamps: true },
 )
@@ -1035,6 +1037,33 @@ export const store = {
       { $set: { registeredTeams: teams } },
       { returnDocument: 'after' },
     ).lean()
+  },
+  archiveOldTournaments: async (cutoff: Date) => {
+    const cutoffTime = cutoff.getTime()
+    const candidates = await TournamentModel.find({
+      status: 'finished',
+      archivedAt: { $exists: false },
+    }).lean<
+      Array<{ id: string; startDate?: string; endDate?: string; createdAt?: Date | string }>
+    >()
+
+    const ids: string[] = []
+    for (const tournament of candidates) {
+      const reference = tournament.endDate || tournament.startDate || tournament.createdAt
+      const parsed = reference ? new Date(reference).getTime() : Number.NaN
+      if (Number.isFinite(parsed) && parsed < cutoffTime) {
+        ids.push(tournament.id)
+      }
+    }
+
+    if (ids.length > 0) {
+      await TournamentModel.updateMany(
+        { id: { $in: ids } },
+        { $set: { archivedAt: new Date().toISOString() } },
+      )
+    }
+
+    return ids.length
   },
   updateTournament: async (
     tournamentId: string,

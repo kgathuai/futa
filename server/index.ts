@@ -4365,6 +4365,19 @@ const sendScoreReminders = async () => {
   }
 }
 
+const archiveOldTournaments = async () => {
+  try {
+    const count = await store.archiveOldTournaments(
+      new Date(Date.now() - 365 * 24 * 60 * 60 * 1000),
+    )
+    if (count > 0) {
+      console.log(`[archive] moved ${count} finished tournament(s) older than a year into the archive`)
+    }
+  } catch (error) {
+    console.error('[archive] tournament archive job failed:', error instanceof Error ? error.message : error)
+  }
+}
+
 const startServer = async () => {
   let databaseError: string | null = null
   let failureLogged = false
@@ -4386,6 +4399,7 @@ const startServer = async () => {
       }
       databaseError = null
       failureLogged = false
+      void archiveOldTournaments()
     } catch (error) {
       databaseError = error instanceof Error ? error.message : String(error)
       if (!failureLogged) {
@@ -4427,10 +4441,12 @@ const startServer = async () => {
   void sendScoreReminders()
   void sendMatchStartReminders()
   void sendMatchResultNotifications()
+  void archiveOldTournaments()
   setInterval(() => {
     void sendScoreReminders()
     void sendMatchStartReminders()
     void sendMatchResultNotifications()
+    void archiveOldTournaments()
   }, SCORE_REMINDER_INTERVAL_MS)
 }
 
