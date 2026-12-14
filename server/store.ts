@@ -244,6 +244,9 @@ const tournamentSchema = new Schema(
     entryFee: { type: Number, required: false, default: 0 },
     // Availability confirmations keyed by team name.
     teamConfirmations: { type: Schema.Types.Mixed, required: false, default: {} },
+    // Organiser-defined prize money by finishing position and award categories.
+    prizes: { type: [Schema.Types.Mixed], required: false, default: [] },
+    awards: { type: [Schema.Types.Mixed], required: false, default: [] },
   },
   { versionKey: false, timestamps: true },
 )
@@ -1045,6 +1048,14 @@ export const store = {
       maxTeams?: number
       entryFee?: number
       type?: string
+      prizes?: Array<{ position: number; amount: number; label?: string }>
+      awards?: Array<{
+        id: string
+        title: string
+        category: 'team' | 'player'
+        team?: string
+        player?: string
+      }>
     },
   ) => {
     const update: Record<string, unknown> = {}
@@ -1057,6 +1068,8 @@ export const store = {
     if (Number.isFinite(patch.maxTeams)) update.maxTeams = Number(patch.maxTeams)
     if (Number.isFinite(patch.entryFee)) update.entryFee = Math.max(0, Number(patch.entryFee))
     if (patch.type === 'open' || patch.type === 'closed') update.type = patch.type
+    if (Array.isArray(patch.prizes)) update.prizes = patch.prizes
+    if (Array.isArray(patch.awards)) update.awards = patch.awards
 
     if (Object.keys(update).length === 0) {
       return null

@@ -20,6 +20,16 @@ export interface TournamentItem {
   maxTeams?: number
   entryFee?: number
   teamConfirmations?: Record<string, 'accepted' | 'declined'>
+  /** Cash prize per finishing position (1 = winner). */
+  prizes?: Array<{ position: number; amount: number; label?: string }>
+  /** Organiser awards, either for a registered team or a registered player. */
+  awards?: Array<{
+    id: string
+    title: string
+    category: 'team' | 'player'
+    team?: string
+    player?: string
+  }>
 }
 
 export interface TournamentPayment {
@@ -353,4 +363,24 @@ export interface TournamentStats {
   assists: Array<{ player: string; team: string; assists: number }>
   mvp: { player: string; team: string; goals: number; assists: number } | null
   efficiency: number
+}
+
+
+export interface TournamentAwardOptions {
+  teams: string[]
+  players: Array<{ name: string; team: string }>
+}
+
+export interface TournamentPrize {
+  position: number
+  amount: number
+  label?: string
+}
+
+export interface TournamentAward {
+  id: string
+  title: string
+  category: 'team' | 'player'
+  team?: string
+  player?: string
 }

@@ -2,7 +2,15 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Alert, Autocomplete, Avatar, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
-import type { MatchAnnouncement, TournamentItem, TournamentStats, TournamentStatus } from '../types'
+import type {
+  MatchAnnouncement,
+  TournamentAward,
+  TournamentAwardOptions,
+  TournamentItem,
+  TournamentPrize,
+  TournamentStats,
+  TournamentStatus,
+} from '../types'
 import { FixturesTab } from '../components/FixturesTab'
 import { SportFilterBar } from '../components/SportFilterBar'
 import { SPORTS, isIndividualSport } from '../lib/sports'
@@ -69,6 +77,14 @@ export function TournamentsPage() {
   const [stats, setStats] = useState<TournamentStats | null>(null)
   const [isLoadingStats, setIsLoadingStats] = useState(false)
   const [selectedRound, setSelectedRound] = useState<number | null>(null)
+  const [rewardsOpen, setRewardsOpen] = useState(false)
+  const [prizeDrafts, setPrizeDrafts] = useState<Array<{ position: string; amount: string; label: string }>>([])
+  const [awardDrafts, setAwardDrafts] = useState<
+    Array<{ id?: string; title: string; category: 'team' | 'player'; team: string; player: string }>
+  >([])
+  const [awardOptions, setAwardOptions] = useState<TournamentAwardOptions>({ teams: [], players: [] })
+  const [isSavingRewards, setIsSavingRewards] = useState(false)
+  const [rewardsError, setRewardsError] = useState('')
   useAutoHide(message, () => setMessage(''))
   useAutoHide(generateError, () => setGenerateError(''))
   const normalizedRole = loggedInRole?.trim().toLowerCase() ?? ''
@@ -130,6 +146,7 @@ export function TournamentsPage() {
     : loggedInTeam?.trim() || ''
   const canRegisterSelected = Boolean(loggedInUser) && (selectedIsIndividual || canRegisterTeam)
   const isOwner = Boolean(loggedInTeam && selectedTournament?.ownerTeam === loggedInTeam)
+  const canManageRewards = isOwner || normalizedRole === 'admin' || normalizedRole === 'superadmin'
   useEffect(() => {
     if (!selectedTournament) {
       setStats(null)
@@ -317,10 +334,14 @@ export function TournamentsPage() {
     return Math.round((completed / scheduled.length) * 100)
   }, [matches, selectedTournament, sortedSelectedTournamentTeams])
   const estimatedPrizePool = useMemo(() => {
+    const configured = selectedTournament?.prizes ?? []
+    if (configured.length > 0) {
+      return configured.reduce((sum, prize) => sum + (Number(prize.amount) || 0), 0)
+    }
     const base = 5000
     const perTeam = 750
     return base + selectedTournamentTeams.length * perTeam
-  }, [selectedTournamentTeams.length])
+  }, [selectedTournament, selectedTournamentTeams.length])
   // MVP = best goals + assists contribution across this tournament's fixtures.
   const mvpPreview = useMemo(() => {
     if (stats) {
@@ -772,6 +793,127 @@ export function TournamentsPage() {
     }
     return [...names].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }))
   }, [selectedTournament, teamLogosByName])
+
+  const openRewards = async () => {
+    if (!selectedTournament) {
+      return
+    }
+    setRewardsError('')
+    setPrizeDrafts(
+      (selectedTournament.prizes ?? []).map((prize) => ({
+        position: String(prize.position),
+        amount: String(prize.amount),
+        label: prize.label ?? '',
+      })),
+    )
+    setAwardDrafts(
+      (selectedTournament.awards ?? []).map((award) => ({
+        id: award.id,
+        title: award.title,
+        category: award.category,
+        team: award.team ?? '',
+        player: award.player ?? '',
+      })),
+    )
+    setRewardsOpen(true)
+    try {
+      const options = await api.getTournamentAwardOptions(selectedTournament.id)
+      setAwardOptions(options)
+    } catch {
+      setAwardOptions({ teams: selectedTournament.registeredTeams ?? [], players: [] })
+    }
+  }
+
+  const fillPrizePositions = () => {
+    const count = Math.max(1, Math.min(20, (selectedTournament?.registeredTeams ?? []).length || 8))
+    setPrizeDrafts(
+      Array.from({ length: count }, (_, index) => ({
+        position: String(index + 1),
+        amount: prizeDrafts[index]?.amount ?? '',
+        label: prizeDrafts[index]?.label ?? '',
+      })),
+    )
+  }
+
+  const handleSaveRewards = async () => {
+    if (!selectedTournament) {
+      return
+    }
+    const token = api.getToken()
+    if (!token) {
+      setRewardsError('Please log in again.')
+      return
+    }
+
+    const prizes: TournamentPrize[] = []
+    const seen = new Set<number>()
+    for (const draft of prizeDrafts) {
+      if (!draft.position.trim() && !draft.amount.trim()) {
+        continue
+      }
+      const position = Number(draft.position)
+      const amount = Number(draft.amount)
+      if (!Number.isInteger(position) || position < 1 || position > 50 || seen.has(position)) {
+        setRewardsError('Each prize needs a unique finishing position between 1 and 50.')
+        return
+      }
+      if (!Number.isFinite(amount) || amount < 0) {
+        setRewardsError('Prize amounts must be zero or more.')
+        return
+      }
+      seen.add(position)
+      prizes.push({
+        position,
+        amount: Math.round(amount),
+        ...(draft.label.trim() ? { label: draft.label.trim() } : {}),
+      })
+    }
+    prizes.sort((a, b) => a.position - b.position)
+
+    const awards: TournamentAward[] = []
+    for (const draft of awardDrafts) {
+      const title = draft.title.trim()
+      if (!title) {
+        setRewardsError('Every award needs a title.')
+        return
+      }
+      if (!draft.team.trim()) {
+        setRewardsError(`Pick a registered team for "${title}".`)
+        return
+      }
+      if (draft.category === 'player' && !draft.player.trim()) {
+        setRewardsError(`Pick a player for "${title}".`)
+        return
+      }
+      awards.push({
+        id: draft.id ?? `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        title,
+        category: draft.category,
+        team: draft.team,
+        ...(draft.category === 'player' ? { player: draft.player.trim() } : {}),
+      })
+    }
+
+    setIsSavingRewards(true)
+    setRewardsError('')
+    try {
+      const savedPrizes = await api.saveTournamentPrizes(selectedTournament.id, prizes, token)
+      const savedAwards = await api.saveTournamentAwards(selectedTournament.id, awards, token)
+      setTournaments((prev) =>
+        prev.map((item) =>
+          item.id === selectedTournament.id
+            ? { ...item, prizes: savedPrizes, awards: savedAwards }
+            : item,
+        ),
+      )
+      setRewardsOpen(false)
+      setMessage('Prizes and awards saved.')
+    } catch (error) {
+      setRewardsError(error instanceof Error ? error.message : 'Could not save the rewards.')
+    } finally {
+      setIsSavingRewards(false)
+    }
+  }
 
   const openManageTeams = () => {
     if (!selectedTournament) {
@@ -1244,6 +1386,16 @@ export function TournamentsPage() {
                         Edit
                       </Button>
                     )}
+                    {canManageRewards && (
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        onClick={() => void openRewards()}
+                        sx={{ fontSize: '0.66rem', py: 0.2, px: 1 }}
+                      >
+                        Prizes &amp; awards
+                      </Button>
+                    )}
                     <ShareButtons
                       payload={{
                         title: `${selectedTournament.name} — ${selectedTournament.sport}`,
@@ -1388,6 +1540,49 @@ export function TournamentsPage() {
               </CardContent>
             </Card>
           </Box>
+
+          {((selectedTournament.prizes ?? []).length > 0 || (selectedTournament.awards ?? []).length > 0) && (
+            <Box sx={{ display: 'grid', gap: 1.4, gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' } }}>
+              {(selectedTournament.prizes ?? []).length > 0 && (
+                <Card variant="outlined" sx={{ borderColor: 'rgba(173,255,15,0.25)' }}>
+                  <CardContent sx={{ p: 1.8, '&:last-child': { pb: 1.8 } }}>
+                    <Typography sx={{ fontWeight: 800, fontSize: '0.84rem', mb: 1 }}>Prize money</Typography>
+                    <Stack spacing={0.6}>
+                      {(selectedTournament.prizes ?? []).map((prize) => (
+                        <Stack key={`prize-${prize.position}`} direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Typography sx={{ fontSize: '0.78rem', color: 'text.secondary' }}>
+                            {prize.label?.trim() || `${prize.position}${prize.position === 1 ? 'st' : prize.position === 2 ? 'nd' : prize.position === 3 ? 'rd' : 'th'} place`}
+                          </Typography>
+                          <Typography sx={{ fontSize: '0.82rem', fontWeight: 800, color: '#adff0f' }}>
+                            Ksh {Number(prize.amount).toLocaleString()}
+                          </Typography>
+                        </Stack>
+                      ))}
+                    </Stack>
+                  </CardContent>
+                </Card>
+              )}
+              {(selectedTournament.awards ?? []).length > 0 && (
+                <Card variant="outlined" sx={{ borderColor: 'rgba(76,227,163,0.25)' }}>
+                  <CardContent sx={{ p: 1.8, '&:last-child': { pb: 1.8 } }}>
+                    <Typography sx={{ fontWeight: 800, fontSize: '0.84rem', mb: 1 }}>Awards</Typography>
+                    <Stack spacing={0.8}>
+                      {(selectedTournament.awards ?? []).map((award) => (
+                        <Box key={award.id}>
+                          <Typography sx={{ fontSize: '0.66rem', letterSpacing: '0.08em', fontWeight: 800, color: 'text.secondary' }}>
+                            {award.title.toUpperCase()}
+                          </Typography>
+                          <Typography sx={{ fontSize: '0.82rem', fontWeight: 700 }}>
+                            {award.category === 'player' ? `${award.player} · ${award.team}` : award.team}
+                          </Typography>
+                        </Box>
+                      ))}
+                    </Stack>
+                  </CardContent>
+                </Card>
+              )}
+            </Box>
+          )}
 
           {(selectedTournament.entryFee ?? 0) > 0 && (
             <Card variant="outlined">
@@ -1944,6 +2139,215 @@ export function TournamentsPage() {
           </Button>
         </DialogActions>
       </Dialog>
+      <Dialog open={rewardsOpen} onClose={() => setRewardsOpen(false)} fullWidth maxWidth="sm">
+        <DialogTitle sx={{ fontWeight: 800 }}>Prizes &amp; awards</DialogTitle>
+        <DialogContent>
+          <Stack spacing={1.6}>
+            <Box>
+              <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 0.8, gap: 1 }}>
+                <Typography sx={{ fontWeight: 800, fontSize: '0.86rem' }}>Prize money by position</Typography>
+                <Button size="small" variant="text" onClick={fillPrizePositions} sx={{ fontSize: '0.68rem' }}>
+                  Fill all positions
+                </Button>
+              </Stack>
+              <Stack spacing={0.8}>
+                {prizeDrafts.map((draft, index) => (
+                  <Stack key={`prize-draft-${index}`} direction={{ xs: 'column', sm: 'row' }} spacing={0.8}>
+                    <TextField
+                      label="Position"
+                      type="number"
+                      size="small"
+                      value={draft.position}
+                      onChange={(event) =>
+                        setPrizeDrafts((prev) =>
+                          prev.map((entry, entryIndex) =>
+                            entryIndex === index ? { ...entry, position: event.target.value } : entry,
+                          ),
+                        )
+                      }
+                      slotProps={{ htmlInput: { min: 1, max: 50 } }}
+                      sx={{ width: { xs: '100%', sm: 100 } }}
+                    />
+                    <TextField
+                      label="Label (optional)"
+                      size="small"
+                      value={draft.label}
+                      onChange={(event) =>
+                        setPrizeDrafts((prev) =>
+                          prev.map((entry, entryIndex) =>
+                            entryIndex === index ? { ...entry, label: event.target.value } : entry,
+                          ),
+                        )
+                      }
+                      placeholder="Winner"
+                      sx={{ flex: 1 }}
+                    />
+                    <TextField
+                      label="Amount (Ksh)"
+                      type="number"
+                      size="small"
+                      value={draft.amount}
+                      onChange={(event) =>
+                        setPrizeDrafts((prev) =>
+                          prev.map((entry, entryIndex) =>
+                            entryIndex === index ? { ...entry, amount: event.target.value } : entry,
+                          ),
+                        )
+                      }
+                      slotProps={{ htmlInput: { min: 0 } }}
+                      sx={{ width: { xs: '100%', sm: 140 } }}
+                    />
+                    <Button
+                      size="small"
+                      color="error"
+                      onClick={() => setPrizeDrafts((prev) => prev.filter((_, entryIndex) => entryIndex !== index))}
+                      sx={{ fontSize: '0.68rem', minWidth: 0 }}
+                    >
+                      Remove
+                    </Button>
+                  </Stack>
+                ))}
+              </Stack>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => setPrizeDrafts((prev) => [...prev, { position: String(prev.length + 1), amount: '', label: '' }])}
+                sx={{ mt: 0.8, fontSize: '0.7rem' }}
+              >
+                Add position
+              </Button>
+            </Box>
+
+            <Box>
+              <Typography sx={{ fontWeight: 800, fontSize: '0.86rem', mb: 0.8 }}>Award categories</Typography>
+              <Stack spacing={0.9}>
+                {awardDrafts.map((draft, index) => {
+                  const playerOptions = awardOptions.players
+                    .filter((player) => player.team.toLowerCase() === draft.team.toLowerCase())
+                    .map((player) => player.name)
+                  return (
+                    <Box
+                      key={`award-draft-${index}`}
+                      sx={{ border: '1px solid rgba(159,176,201,0.18)', borderRadius: 1.4, p: 1 }}
+                    >
+                      <TextField
+                        label="Award title"
+                        size="small"
+                        value={draft.title}
+                        onChange={(event) =>
+                          setAwardDrafts((prev) =>
+                            prev.map((entry, entryIndex) =>
+                              entryIndex === index ? { ...entry, title: event.target.value } : entry,
+                            ),
+                          )
+                        }
+                        placeholder="Most disciplined team"
+                        fullWidth
+                      />
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={0.8} sx={{ mt: 0.8 }}>
+                        <TextField
+                          select
+                          size="small"
+                          label="Awarded to"
+                          value={draft.category}
+                          onChange={(event) =>
+                            setAwardDrafts((prev) =>
+                              prev.map((entry, entryIndex) =>
+                                entryIndex === index
+                                  ? { ...entry, category: event.target.value as 'team' | 'player', player: '' }
+                                  : entry,
+                              ),
+                            )
+                          }
+                          sx={{ minWidth: 130 }}
+                        >
+                          <MenuItem value="team">Team</MenuItem>
+                          <MenuItem value="player">Player</MenuItem>
+                        </TextField>
+                        <TextField
+                          select
+                          size="small"
+                          label="Registered team"
+                          value={draft.team}
+                          onChange={(event) =>
+                            setAwardDrafts((prev) =>
+                              prev.map((entry, entryIndex) =>
+                                entryIndex === index
+                                  ? { ...entry, team: event.target.value, player: '' }
+                                  : entry,
+                              ),
+                            )
+                          }
+                          sx={{ flex: 1 }}
+                        >
+                          {awardOptions.teams.map((teamName) => (
+                            <MenuItem key={teamName} value={teamName}>
+                              {teamName}
+                            </MenuItem>
+                          ))}
+                        </TextField>
+                        {draft.category === 'player' && (
+                          <TextField
+                            select
+                            size="small"
+                            label="Registered player"
+                            value={draft.player}
+                            onChange={(event) =>
+                              setAwardDrafts((prev) =>
+                                prev.map((entry, entryIndex) =>
+                                  entryIndex === index ? { ...entry, player: event.target.value } : entry,
+                                ),
+                              )
+                            }
+                            sx={{ flex: 1 }}
+                          >
+                            {[...new Set(playerOptions)].map((playerName) => (
+                              <MenuItem key={playerName} value={playerName}>
+                                {playerName}
+                              </MenuItem>
+                            ))}
+                          </TextField>
+                        )}
+                        <Button
+                          size="small"
+                          color="error"
+                          onClick={() => setAwardDrafts((prev) => prev.filter((_, entryIndex) => entryIndex !== index))}
+                          sx={{ fontSize: '0.68rem', minWidth: 0 }}
+                        >
+                          Remove
+                        </Button>
+                      </Stack>
+                    </Box>
+                  )
+                })}
+              </Stack>
+              <Button
+                size="small"
+                variant="outlined"
+                onClick={() => setAwardDrafts((prev) => [...prev, { title: '', category: 'team', team: '', player: '' }])}
+                sx={{ mt: 0.8, fontSize: '0.7rem' }}
+              >
+                Add award
+              </Button>
+            </Box>
+
+            {rewardsError && (
+              <Alert severity="error" sx={{ fontSize: '0.76rem' }}>
+                {rewardsError}
+              </Alert>
+            )}
+          </Stack>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRewardsOpen(false)} sx={{ fontSize: '0.75rem' }}>
+            Cancel
+          </Button>
+          <Button variant="contained" onClick={() => void handleSaveRewards()} disabled={isSavingRewards} sx={{ fontSize: '0.75rem' }}>
+            {isSavingRewards ? 'Saving…' : 'Save prizes & awards'}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
     </Stack>
   )
 }

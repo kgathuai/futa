@@ -1,4 +1,4 @@
-import type { AdminAccount, FriendlyRequest, MatchGoalInput, NotificationItem, Player, RefereeSummary, RescheduleRequest, ResultReport, TeamInviteInfo, TeamJoinRequest, TeamMember, TeamMemberInvite, TeamProfile, TournamentItem, TournamentPayment, TournamentStats, TournamentStatus } from '../types'
+import type { AdminAccount, FriendlyRequest, MatchGoalInput, NotificationItem, Player, RefereeSummary, RescheduleRequest, ResultReport, TeamInviteInfo, TeamJoinRequest, TeamMember, TeamMemberInvite, TeamProfile, TournamentAward, TournamentAwardOptions, TournamentItem, TournamentPayment, TournamentPrize, TournamentStats, TournamentStatus } from '../types'
 import type { TeamSummary } from '../types'
 import type { MatchAnnouncement } from '../types'
 
@@ -474,6 +474,20 @@ export const api = {
   registerTournamentTeam: (tournamentId: string, token: string) =>
     request<TournamentItem>(`/api/tournaments/${tournamentId}/register`, {
       method: 'POST',
+      token,
+    }),
+  getTournamentAwardOptions: (tournamentId: string) =>
+    request<TournamentAwardOptions>(`/api/tournaments/${encodeURIComponent(tournamentId)}/award-options`),
+  saveTournamentPrizes: (tournamentId: string, prizes: TournamentPrize[], token: string) =>
+    request<TournamentPrize[]>(`/api/tournaments/${encodeURIComponent(tournamentId)}/prizes`, {
+      method: 'PATCH',
+      body: { prizes },
+      token,
+    }),
+  saveTournamentAwards: (tournamentId: string, awards: TournamentAward[], token: string) =>
+    request<TournamentAward[]>(`/api/tournaments/${encodeURIComponent(tournamentId)}/awards`, {
+      method: 'PATCH',
+      body: { awards },
       token,
     }),
   getTournamentStats: (tournamentId: string) =>

@@ -2129,6 +2129,178 @@ app.get('/api/tournaments/:tournamentId/stats', async (req, res) => {
   })
 })
 
+app.get('/api/tournaments/:tournamentId/award-options', async (req, res) => {
+  const tournamentId = String(req.params.tournamentId ?? '').trim()
+  const tournament = (await store.getTournamentById(tournamentId)) as
+    | { registeredTeams?: string[] }
+    | null
+  if (!tournament) {
+    res.status(404).json({ error: 'Tournament not found.' })
+    return
+  }
+
+  const teams = Array.isArray(tournament.registeredTeams) ? tournament.registeredTeams : []
+  const playerMap = new Map<string, { name: string; team: string }>()
+  for (const team of teams) {
+    const squad = await store.getSquad(team)
+    for (const player of squad ?? []) {
+      const name = player.name?.trim()
+      if (name) playerMap.set(`${team.toLowerCase()}::${name.toLowerCase()}`, { name, team })
+    }
+    const members = await store.getTeamMembers(team)
+    for (const member of members) {
+      const name = member.name?.trim()
+      if (name) playerMap.set(`${team.toLowerCase()}::${name.toLowerCase()}`, { name, team })
+    }
+  }
+
+  const fixtures = (await store.getFixturesForTournament(tournamentId)) as Array<Record<string, unknown>>
+  for (const match of fixtures) {
+    const goals = Array.isArray(match.goals) ? (match.goals as Array<Record<string, unknown>>) : []
+    for (const goal of goals) {
+      const name = String(goal.scorer ?? '').trim()
+      const team = String(goal.team ?? '').trim()
+      if (name && team) playerMap.set(`${team.toLowerCase()}::${name.toLowerCase()}`, { name, team })
+    }
+  }
+
+  res.json({ teams, players: [...playerMap.values()] })
+})
+
+app.patch('/api/tournaments/:tournamentId/prizes', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+
+  const tournamentId = String(req.params.tournamentId ?? '').trim()
+  const tournament = await store.getTournamentById(tournamentId)
+  if (!tournament) {
+    res.status(404).json({ error: 'Tournament not found.' })
+    return
+  }
+  const isOwner = Boolean(tournament.ownerTeam) && tournament.ownerTeam === user.team
+  if (!isOwner && !isAdminRole(user.role)) {
+    res.status(403).json({ error: 'Only the organiser or an admin can set prizes.' })
+    return
+  }
+
+  const body = req.body as { prizes?: Array<{ position?: number; amount?: number; label?: string }> }
+  if (!Array.isArray(body.prizes)) {
+    res.status(400).json({ error: 'Prizes must be a list.' })
+    return
+  }
+
+  const seen = new Set<number>()
+  const prizes = []
+  for (const entry of body.prizes) {
+    const position = Number(entry.position)
+    const amount = Number(entry.amount)
+    if (!Number.isInteger(position) || position < 1 || position > 50 || seen.has(position)) {
+      res.status(400).json({ error: 'Each prize needs a unique finishing position between 1 and 50.' })
+      return
+    }
+    if (!Number.isFinite(amount) || amount < 0) {
+      res.status(400).json({ error: 'Prize amounts must be zero or more.' })
+      return
+    }
+    seen.add(position)
+    prizes.push({
+      position,
+      amount: Math.round(amount),
+      ...(entry.label?.trim() ? { label: entry.label.trim() } : {}),
+    })
+  }
+
+  const updated = await store.updateTournament(tournamentId, { prizes: prizes.sort((a, b) => a.position - b.position) })
+  if (!updated) {
+    res.status(400).json({ error: 'Could not save the prizes.' })
+    return
+  }
+  res.json((updated as { prizes?: unknown }).prizes ?? [])
+})
+
+app.patch('/api/tournaments/:tournamentId/awards', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+
+  const tournamentId = String(req.params.tournamentId ?? '').trim()
+  const tournament = (await store.getTournamentById(tournamentId)) as
+    | { ownerTeam?: string; registeredTeams?: string[] }
+    | null
+  if (!tournament) {
+    res.status(404).json({ error: 'Tournament not found.' })
+    return
+  }
+  const isOwner = Boolean(tournament.ownerTeam) && tournament.ownerTeam === user.team
+  if (!isOwner && !isAdminRole(user.role)) {
+    res.status(403).json({ error: 'Only the organiser or an admin can set awards.' })
+    return
+  }
+
+  const registeredTeams = Array.isArray(tournament.registeredTeams) ? tournament.registeredTeams : []
+  const body = req.body as {
+    awards?: Array<{
+      id?: string
+      title?: string
+      category?: string
+      team?: string
+      player?: string
+    }>
+  }
+  if (!Array.isArray(body.awards)) {
+    res.status(400).json({ error: 'Awards must be a list.' })
+    return
+  }
+  if (body.awards.length > 50) {
+    res.status(400).json({ error: 'Too many awards (max 50).' })
+    return
+  }
+
+  const awards = []
+  for (const entry of body.awards) {
+    const title = entry.title?.trim() ?? ''
+    const category: 'team' | 'player' = entry.category === 'player' ? 'player' : 'team'
+    if (!title) {
+      res.status(400).json({ error: 'Every award needs a title.' })
+      return
+    }
+    if (category === 'team') {
+      const team = entry.team?.trim() ?? ''
+      const canonical = registeredTeams.find((name) => name.toLowerCase() === team.toLowerCase())
+      if (!canonical) {
+        res.status(400).json({ error: `"${team || 'Unknown'}" is not a registered team in this tournament.` })
+        return
+      }
+      awards.push({ id: entry.id?.trim() || crypto.randomUUID(), title, category, team: canonical })
+    } else {
+      const player = entry.player?.trim() ?? ''
+      const team = entry.team?.trim() ?? ''
+      if (!player || !team) {
+        res.status(400).json({ error: 'Player awards need both the player and their team.' })
+        return
+      }
+      const canonical = registeredTeams.find((name) => name.toLowerCase() === team.toLowerCase())
+      if (!canonical) {
+        res.status(400).json({ error: `"${team}" is not a registered team in this tournament.` })
+        return
+      }
+      awards.push({ id: entry.id?.trim() || crypto.randomUUID(), title, category, team: canonical, player })
+    }
+  }
+
+  const updated = await store.updateTournament(tournamentId, { awards })
+  if (!updated) {
+    res.status(400).json({ error: 'Could not save the awards.' })
+    return
+  }
+  res.json((updated as { awards?: unknown }).awards ?? [])
+})
+
 app.get('/api/tournaments/:tournamentId/fixtures', async (req, res) => {
   const tournamentId = req.params.tournamentId?.trim()
   if (!tournamentId) {
