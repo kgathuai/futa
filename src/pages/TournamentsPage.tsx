@@ -120,18 +120,17 @@ export function TournamentsPage() {
   )
   const mySports = loggedInSports ?? []
 
-  const filteredTournaments = useMemo(
-    () =>
-      currentTournaments.filter(
-        (t) =>
-          (selectedSport === 'All sports' || t.sport === selectedSport) &&
-          (!onlyMySports || mySports.length === 0 || mySports.includes(t.sport)) &&
-          // Archived tournaments live in the season archive, but a direct link
-          // to one still opens its page.
-          (!t.archivedAt || t.id === selectedTournamentId),
-      ),
-    [currentTournaments, selectedSport, onlyMySports, mySports, selectedTournamentId],
-  )
+  const filteredTournaments = useMemo(() => {
+    const linkedId = searchParams.get('tournament')
+    return currentTournaments.filter(
+      (t) =>
+        (selectedSport === 'All sports' || t.sport === selectedSport) &&
+        (!onlyMySports || mySports.length === 0 || mySports.includes(t.sport)) &&
+        // Archived tournaments live in the season archive, but a direct link to
+        // one still opens its page.
+        (!t.archivedAt || t.id === selectedTournamentId || t.id === linkedId),
+    )
+  }, [currentTournaments, selectedSport, onlyMySports, mySports, selectedTournamentId, searchParams])
   const runningTournaments = useMemo(
     () => filteredTournaments.filter((tournament) => tournament.status === 'ongoing'),
     [filteredTournaments],
