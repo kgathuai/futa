@@ -109,10 +109,6 @@ export function MatchSpotlight({
     return () => window.clearInterval(timer)
   }, [autoplayPaused, slides.length])
 
-  if (slides.length === 0 && !isGuest) {
-    return null
-  }
-
   const activeIndex = slides.length > 0 ? active % slides.length : 0
 
   const teamLogo = (team: string) => (
