@@ -47,6 +47,7 @@ import type { FriendlyRequest, MatchAnnouncement, NotificationItem } from '../ty
 import { useAppData } from '../context/AppContext'
 import { LoadingBar } from './LoadingBar'
 import { TopToast } from './TopToast'
+import { PasswordField } from './PasswordField'
 import type { ToastMessage } from './TopToast'
 import { SPORTS, isIndividualSport } from '../lib/sports'
 import { isManagementRole } from '../lib/roles'
@@ -2205,8 +2206,7 @@ export function Layout() {
                 placeholder="07XXXXXXXX or name@email.com"
                 required
               />
-              <TextField
-                type="password"
+              <PasswordField
                 label="Password"
                 value={loginPassword}
                 onChange={(event) => setLoginPassword(event.target.value)}
@@ -2337,16 +2337,14 @@ export function Layout() {
                   ))}
                 </Select>
               </FormControl>
-              <TextField
-                type="password"
+              <PasswordField
                 label="Password"
                 value={registerPassword}
                 onChange={(event) => setRegisterPassword(event.target.value)}
                 placeholder="Create password"
                 required
               />
-              <TextField
-                type="password"
+              <PasswordField
                 label="Confirm password"
                 value={registerConfirm}
                 onChange={(event) => setRegisterConfirm(event.target.value)}

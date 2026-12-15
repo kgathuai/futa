@@ -31,6 +31,7 @@ import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded'
 import { Navigate, useOutletContext } from 'react-router-dom'
 import { api } from '../lib/api'
 import { KENYA_COUNTIES } from '../lib/kenyaCounties'
+import { PasswordField } from '../components/PasswordField'
 import { TableSkeleton } from '../components/LoadingSkeleton'
 import { useAppData } from '../context/AppContext'
 import type { AdminAccount, MatchAnnouncement } from '../types'
@@ -1145,9 +1146,8 @@ export function AdminPage() {
               onChange={(event) => setNewEmail(event.target.value)}
               sx={{ '& .MuiInputBase-input': { fontSize: '0.8rem' } }}
             />
-            <TextField
+            <PasswordField
               size="small"
-              type="password"
               label="Initial password"
               value={newPassword}
               onChange={(event) => setNewPassword(event.target.value)}

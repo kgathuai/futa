@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
 import { Link as RouterLink, useSearchParams } from 'react-router-dom'
-import { Alert, Box, Button, Card, CardContent, Stack, TextField, Typography } from '@mui/material'
+import { Alert, Box, Button, Card, CardContent, Stack, Typography } from '@mui/material'
 import { api } from '../lib/api'
 import { LoadingBar } from '../components/LoadingBar'
+import { PasswordField } from '../components/PasswordField'
 
 /**
  * Handles both `/reset-password` and `/verify-email`, driven by the token in the
@@ -112,16 +113,14 @@ export function AccountTokenPage({ mode }: { mode: 'reset' | 'verify' }) {
 
           {mode === 'reset' && !message && (
             <Stack spacing={1.4}>
-              <TextField
-                type="password"
+              <PasswordField
                 label="New password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 size="small"
                 fullWidth
               />
-              <TextField
-                type="password"
+              <PasswordField
                 label="Confirm password"
                 value={confirmPassword}
                 onChange={(event) => setConfirmPassword(event.target.value)}
