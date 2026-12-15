@@ -403,6 +403,12 @@ export const api = {
       method: 'POST',
       token,
     }),
+  selectTeam: (teamName: string, token: string) =>
+    request<{ team: { name: string; manager: string; county: string; homeGround: string; level: 'Junior' | 'Amateur' | 'Semi-Pro'; bio: string; logoUrl?: string; phone?: string } }>('/api/team/select', {
+      method: 'POST',
+      body: { teamName },
+      token,
+    }),
   createTeam: (
     payload: {
       name: string

@@ -3179,8 +3179,51 @@ app.post('/api/team', async (req, res) => {
     return
   }
 
-  const updatedTeam = await store.setTeam(payload, user.id, user.team)
-  res.status(201).json({ team: updatedTeam })
+  try {
+    const updatedTeam = await store.setTeam(payload, user.id, user.team)
+    res.status(201).json({ team: updatedTeam })
+  } catch (error) {
+    const status = (error as { status?: number }).status
+    res.status(status ?? 500).json({
+      error: error instanceof Error ? error.message : 'Could not save the team.',
+    })
+  }
+})
+
+// An existing club can have more than one official (TM, coach, captain). A new
+// official selects that already-registered team instead of creating a duplicate.
+app.post('/api/team/select', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+
+  if (!teamEditors.has(user.role.trim().toLowerCase())) {
+    res.status(403).json({ error: 'Only TM, Coach, captain, or an admin can manage a team.' })
+    return
+  }
+
+  const body = req.body as { teamName?: string }
+  const teamName = body.teamName?.trim() ?? ''
+  if (!teamName) {
+    res.status(400).json({ error: 'Select a registered team.' })
+    return
+  }
+
+  try {
+    const team = await store.selectTeamForOfficial(teamName, user.id)
+    if (!team) {
+      res.status(404).json({ error: 'That team is not registered yet.' })
+      return
+    }
+    res.json({ team })
+  } catch (error) {
+    const status = (error as { status?: number }).status
+    res.status(status ?? 500).json({
+      error: error instanceof Error ? error.message : 'Could not select that team.',
+    })
+  }
 })
 
 // ─── Team invites: shareable link, join requests, member roles ───────────────

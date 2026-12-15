@@ -1635,17 +1635,41 @@ export const store = {
       ownerAccountId,
     }
 
+    const safeCurrentName = currentTeamName?.trim()
+    const ownedBefore = await TeamModel.findOne({ ownerAccountId }).lean<TeamDoc | null>()
+    const duplicate = await TeamModel.findOne({
+      name: new RegExp(`^${escapeRegExp(name)}$`, 'i'),
+    }).lean<TeamDoc | null>()
+    const adoptingOwnTeam = Boolean(
+      duplicate &&
+        safeCurrentName &&
+        duplicate.name.trim().toLowerCase() === safeCurrentName.trim().toLowerCase(),
+    )
+    if (duplicate && !ownedBefore && !adoptingOwnTeam) {
+      const error = new Error(
+        `Team "${duplicate.name}" is already registered. Select it from the registered teams instead of creating it again.`,
+      ) as Error & { status?: number }
+      error.status = 409
+      throw error
+    }
+    if (duplicate && ownedBefore && String(duplicate._id) !== String(ownedBefore._id)) {
+      const error = new Error(
+        `Team "${duplicate.name}" is already registered. Choose a different name.`,
+      ) as Error & { status?: number }
+      error.status = 409
+      throw error
+    }
+
     // Only ever update the team owned by the caller — never the first team in the collection.
     const owned = await TeamModel.findOneAndUpdate({ ownerAccountId }, update, { returnDocument: 'after' }).lean()
 
     // Adopt a legacy/shared team document under the caller's current team name only,
     // so a manager cannot overwrite an unrelated team by typing its name.
-    const safeCurrentName = currentTeamName?.trim()
     const team =
       owned ??
       (safeCurrentName
         ? await TeamModel.findOneAndUpdate(
-            { name: safeCurrentName },
+            { name: new RegExp(`^${escapeRegExp(safeCurrentName)}$`, 'i') },
             update,
             { returnDocument: 'after' },
           ).lean()
@@ -1661,6 +1685,44 @@ export const store = {
     }
 
     return resolvedTeam
+  },
+  /**
+   * Attach a team official (TM/coach/captain) to an already registered team so
+   * multiple officials can manage one club without creating duplicate teams.
+   */
+  selectTeamForOfficial: async (teamName: string, accountId: string) => {
+    const name = teamName.trim()
+    if (!name || !mongoose.isValidObjectId(accountId)) {
+      return null
+    }
+
+    const team = await TeamModel.findOne({
+      name: new RegExp(`^${escapeRegExp(name)}$`, 'i'),
+    }).lean<TeamDoc | null>()
+    if (!team) {
+      return null
+    }
+
+    const caller = await AccountModel.findById(accountId).lean<AccountDoc | null>()
+    if (!caller) {
+      return null
+    }
+
+    const ownedTeam = await TeamModel.findOne({ ownerAccountId: accountId }).lean<TeamDoc | null>()
+    if (ownedTeam && ownedTeam.name.trim().toLowerCase() !== team.name.trim().toLowerCase()) {
+      const error = new Error(
+        `Your account already manages "${ownedTeam.name}". You cannot switch to another team.`,
+      ) as Error & { status?: number }
+      error.status = 409
+      throw error
+    }
+
+    await AccountModel.updateOne(
+      { _id: accountId },
+      { $set: { team: team.name, county: team.county, homeGround: team.homeGround } },
+    )
+
+    return team
   },
   /**
    * Stable invite link for the caller's team. Created on first use so old teams

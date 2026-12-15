@@ -74,7 +74,7 @@ const formatPeriod = (startDate: string, endDate: string) => {
 export function TeamDashboardPage() {
   useMatchClock()
   const { loggedInUser, loggedInRole, loggedInAccountId, loggedInTeam } = useOutletContext<AuthOutletContext>()
-  const { team, createTeam, addResultReport, friendlies } = useAppData()
+  const { team, createTeam, refreshTeam, addResultReport, friendlies } = useAppData()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -83,6 +83,8 @@ export function TeamDashboardPage() {
 
   const [teamOptions, setTeamOptions] = useState<{ name: string; logoUrl?: string }[]>([])
   const [groundOptions, setGroundOptions] = useState<string[]>([])
+  const [selectedRegisteredTeam, setSelectedRegisteredTeam] = useState('')
+  const [followedTeams, setFollowedTeams] = useState<string[]>([])
 
   const [globalMessage, setGlobalMessage] = useState('')
   const [globalError, setGlobalError] = useState('')
@@ -338,6 +340,19 @@ export function TeamDashboardPage() {
   }, [])
 
   useEffect(() => {
+    const token = api.getToken()
+    if (!token || canAccessDashboard) {
+      return
+    }
+    api
+      .getFollowedTeams(token)
+      .then((response) => setFollowedTeams(response.teams))
+      .catch(() => {
+        // Following is optional; the team list still works without it.
+      })
+  }, [canAccessDashboard])
+
+  useEffect(() => {
     if (!loggedInTeam) {
       setSquad([])
       return
@@ -463,6 +478,40 @@ export function TeamDashboardPage() {
               ? 'Only a captain, TM or coach can register a club. If you run this team, update your role from your account, or ask your manager to add you.'
               : 'Create a team-manager account (TM, coach or captain) and you will land straight back on the team registration form.'}
           </Typography>
+          {loggedInUser && (
+            <Box sx={{ mt: 2, p: 1.6, borderRadius: 2, border: '1px solid rgba(137,151,178,0.24)' }}>
+              <Typography sx={{ fontSize: '0.72rem', letterSpacing: '0.12em', fontWeight: 800, color: 'primary.main' }}>
+                YOUR TEAM OR TEAM YOU SUPPORT
+              </Typography>
+              <Typography sx={{ mt: 0.5, color: 'text.secondary', fontSize: '0.84rem', lineHeight: 1.5 }}>
+                Select a registered team you play for or support. Your account will follow it for updates.
+              </Typography>
+              {teamOptions.length === 0 ? (
+                <Typography sx={{ mt: 1, color: 'text.secondary', fontSize: '0.84rem' }}>
+                  No registered teams yet.
+                </Typography>
+              ) : (
+                <Stack direction="row" spacing={0.8} useFlexGap sx={{ mt: 1.1, flexWrap: 'wrap', rowGap: 0.8 }}>
+                  {teamOptions.map((option) => {
+                    const supporting = followedTeams.some(
+                      (name) => name.toLowerCase() === option.name.toLowerCase(),
+                    )
+                    return (
+                      <Button
+                        key={option.name}
+                        size="small"
+                        variant={supporting ? 'contained' : 'outlined'}
+                        onClick={() => void handleToggleSupportTeam(option.name, supporting)}
+                        sx={{ fontWeight: 700, textTransform: 'none' }}
+                      >
+                        {supporting ? `✓ ${option.name}` : option.name}
+                      </Button>
+                    )
+                  })}
+                </Stack>
+              )}
+            </Box>
+          )}
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.2} sx={{ mt: 2.2 }}>
             {loggedInUser ? (
               <Button component={Link} to="/team" variant="contained" sx={{ fontWeight: 800 }}>
@@ -620,6 +669,48 @@ export function TeamDashboardPage() {
       window.scrollTo({ top: 0, behavior: 'smooth' })
     } catch (error) {
       setGlobalError(error instanceof Error ? error.message : 'Failed to create friendly request.')
+    }
+  }
+
+  async function handleToggleSupportTeam(teamName: string, supporting: boolean) {
+    const token = api.getToken()
+    if (!token) {
+      setGlobalError('Please log in to support a team.')
+      return
+    }
+    try {
+      if (supporting) {
+        await api.unfollowTeam(teamName, token)
+        setFollowedTeams((prev) => prev.filter((name) => name.toLowerCase() !== teamName.toLowerCase()))
+      } else {
+        await api.followTeam(teamName, token)
+        setFollowedTeams((prev) => [...prev, teamName])
+      }
+      setGlobalError('')
+    } catch (error) {
+      setGlobalError(error instanceof Error ? error.message : 'Could not update that team.')
+    }
+  }
+
+  const handleSelectRegisteredTeam = async () => {
+    const token = api.getToken()
+    if (!token || !selectedRegisteredTeam) {
+      return
+    }
+    try {
+      const response = await api.selectTeam(selectedRegisteredTeam, token)
+      setTeamName(response.team.name)
+      setCounty(response.team.county)
+      setHomeGround(response.team.homeGround)
+      setTeamPhone(response.team.phone ?? '')
+      setSelectedRegisteredTeam('')
+      setGlobalError('')
+      setGlobalMessage(
+        `You are now an official of ${response.team.name}. Update the team details below.`,
+      )
+      await refreshTeam()
+    } catch (error) {
+      setGlobalError(error instanceof Error ? error.message : 'Could not select that team.')
     }
   }
 
@@ -1693,7 +1784,7 @@ export function TeamDashboardPage() {
                 <Typography variant="h6" sx={{ fontWeight: 700 }}>
                   {openCreateForm === 'match' && 'Create New Match'}
                   {openCreateForm === 'friendly' && 'Request Friendly'}
-                  {openCreateForm === 'team' && 'Create or Update Team'}
+                  {openCreateForm === 'team' && (team.name?.trim() ? `Update ${team.name}` : 'Create my team')}
                   {openCreateForm === 'result' && 'Submit Result'}
                   {openCreateForm === 'tournament' && 'Create Tournament'}
                   {openCreateForm === 'manage' && 'Manage My Matches'}
@@ -2153,6 +2244,58 @@ export function TeamDashboardPage() {
                       Only TM, Coach, captain, or an admin can create a team.
                     </Alert>
                   )}
+                  <Alert severity={team.name?.trim() ? 'info' : 'success'} sx={{ mb: 1.5 }}>
+                    {team.name?.trim()
+                      ? `You are updating ${team.name}. This is the registered club profile — editing it does not create a new team.`
+                      : 'Your account is not linked to a registered team yet. Select an existing team below if your club is already registered, or create your team.'}
+                  </Alert>
+                  <Box
+                    sx={{
+                      mb: 1.75,
+                      p: 1.6,
+                      borderRadius: 2,
+                      border: '1px dashed rgba(188,198,220,0.4)',
+                      display: 'grid',
+                      gap: 1,
+                    }}
+                  >
+                    <Typography sx={{ fontSize: '0.72rem', letterSpacing: '0.12em', fontWeight: 800, color: 'primary.main' }}>
+                      ALREADY REGISTERED? SELECT YOUR TEAM
+                    </Typography>
+                    <Typography sx={{ fontSize: '0.84rem', color: 'text.secondary', lineHeight: 1.5 }}>
+                      One team can have more than one official (TM, coach, captain). If another official
+                      already created your club, select it here — don’t create the same team again.
+                    </Typography>
+                    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
+                      <TextField
+                        select
+                        fullWidth
+                        label="Registered teams"
+                        value={selectedRegisteredTeam}
+                        onChange={(event) => setSelectedRegisteredTeam(event.target.value)}
+                      >
+                        <MenuItem value="">Select a team...</MenuItem>
+                        {teamOptions.map((option) => (
+                          <MenuItem key={option.name} value={option.name}>
+                            {option.name}
+                          </MenuItem>
+                        ))}
+                      </TextField>
+                      <Button
+                        variant="outlined"
+                        onClick={() => void handleSelectRegisteredTeam()}
+                        disabled={!selectedRegisteredTeam}
+                        sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}
+                      >
+                        Use this team
+                      </Button>
+                    </Stack>
+                  </Box>
+                  {!team.name?.trim() && (
+                    <Typography sx={{ mb: 1.25, fontSize: '0.8rem', fontWeight: 700, color: 'text.secondary' }}>
+                      CREATE MY TEAM
+                    </Typography>
+                  )}
                   <Box component="form" onSubmit={handleSaveTeam} sx={{ display: 'grid', gap: 1.25 }}>
                     <TextField label="Team name" value={teamName} onChange={(event) => setTeamName(event.target.value)} required />
                     <TextField select label="Region" value={county} onChange={(event) => setCounty(event.target.value)} required>
@@ -2171,7 +2314,7 @@ export function TeamDashboardPage() {
                     />
                     <TextField label="Home ground" value={homeGround} onChange={(event) => setHomeGround(event.target.value)} required />
                     <Button type="submit" variant="contained" disabled={!canCreateTeam}>
-                      Save team
+                      {team.name?.trim() ? 'Update team' : 'Create my team'}
                     </Button>
                   </Box>
 
