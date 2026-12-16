@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import FmdGoodOutlinedIcon from '@mui/icons-material/FmdGoodOutlined'
 import SportsSoccerOutlinedIcon from '@mui/icons-material/SportsSoccerOutlined'
@@ -62,8 +62,6 @@ export function HomePage() {
   const [showAnnounceForm, setShowAnnounceForm] = useState(false)
   const [onlyMySports, setOnlyMySports] = useState(false)
   const [visibleMatchCount, setVisibleMatchCount] = useState(HOME_MATCHES_PER_BATCH)
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null)
-  const loadMoreSentinelRef = useRef<HTMLDivElement | null>(null)
   const [teamLogos, setTeamLogos] = useState<Record<string, string | undefined>>({})
   const [teamOptions, setTeamOptions] = useState<string[]>([])
   const [refereeOptions, setRefereeOptions] = useState<Array<{ id: string; name: string }>>([])
@@ -434,11 +432,14 @@ export function HomePage() {
   }, [selectedSport, selectedStatus, onlyMySports])
 
   useEffect(() => {
-    if (isLoading || !hasMoreMatches || !loadMoreSentinelRef.current || !scrollContainerRef.current) {
+    if (isLoading || !hasMoreMatches) {
       return
     }
-    // Load the next four rows only when the current four-row batch is scrolled
-    // to the bottom of the home feed.
+    // Wait until the real footer is reached before loading the next four rows.
+    const footer = document.querySelector('footer')
+    if (!footer) {
+      return
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
@@ -447,34 +448,14 @@ export function HomePage() {
           )
         }
       },
-      { root: scrollContainerRef.current, threshold: 0.01 },
+      { threshold: 0.01 },
     )
-    observer.observe(loadMoreSentinelRef.current)
+    observer.observe(footer)
     return () => observer.disconnect()
   }, [hasMoreMatches, isLoading, filteredMatches.length, visibleMatchCount])
 
   return (
-    <Stack
-      ref={scrollContainerRef}
-      spacing={3.25}
-      onScroll={(event) => {
-        window.dispatchEvent(
-          new CustomEvent('kambumbu:inner-scroll', {
-            detail: { y: event.currentTarget.scrollTop },
-          }),
-        )
-      }}
-      sx={{
-        width: '100%',
-        flex: 1,
-        minHeight: 0,
-        height: '100%',
-        overflowY: 'auto',
-        overflowX: 'hidden',
-        WebkitOverflowScrolling: 'touch',
-        pr: { xs: 0.4, sm: 0.8 },
-      }}
-    >
+    <Stack spacing={3.25} sx={{ width: '100%' }}>
   
       {engagementMessage && (
         <Alert severity="info" onClose={() => setEngagementMessage('')}>
@@ -1018,9 +999,6 @@ export function HomePage() {
         })}
       </Box>
 
-      {!isLoading && hasMoreMatches && (
-        <Box ref={loadMoreSentinelRef} sx={{ height: 8, flexShrink: 0 }} />
-      )}
     </Stack>
   )
 }
