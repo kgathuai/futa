@@ -46,6 +46,29 @@ const canManageTeam = (user: RequestUser, teamName: string) => {
   }
   return Boolean(user.team) && user.team.trim().toLowerCase() === teamName.trim().toLowerCase()
 }
+
+// Manager tools (members, invites) should use the same club as the team
+// profile: the club the account owns, or its current registered team. Heal a
+// drifted account.team field at the same time.
+const resolveManagedTeamName = async (user: RequestUser) => {
+  const candidate = user.team?.trim() ?? ''
+  const profile = await store.getTeam(user.id, candidate)
+  const resolved = profile?.name?.trim() ?? ''
+  if (!resolved) {
+    return candidate
+  }
+  if (candidate.toLowerCase() !== resolved.toLowerCase()) {
+    await store
+      .updateAccountProfile(
+        user.id,
+        resolved,
+        String(profile?.county ?? ''),
+        String(profile?.homeGround ?? ''),
+      )
+      .catch(() => null)
+  }
+  return resolved
+}
 const corsOrigins = (process.env.CORS_ORIGIN ?? '')
   .split(',')
   .map((origin) => origin.trim())
@@ -3359,12 +3382,13 @@ app.post('/api/team/invite', async (req, res) => {
     res.status(403).json({ error: 'Only TM, Coach, captain, or an admin can invite players.' })
     return
   }
-  if (!user.team?.trim()) {
+  const teamName = await resolveManagedTeamName(user)
+  if (!teamName) {
     res.status(400).json({ error: 'Set up your team before inviting players.' })
     return
   }
 
-  const invite = await store.ensureTeamInviteToken(user.team)
+  const invite = await store.ensureTeamInviteToken(teamName)
   if (!invite) {
     res.status(404).json({ error: 'Team not found. Save your team profile first.' })
     return
@@ -3431,12 +3455,17 @@ app.get('/api/team/join-requests', async (req, res) => {
     res.status(401).json({ error: 'Unauthorized.' })
     return
   }
-  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+  if (!teamEditors.has(user.role.trim().toLowerCase())) {
+    res.status(403).json({ error: 'Only a team manager can see join requests.' })
+    return
+  }
+  const teamName = await resolveManagedTeamName(user)
+  if (!teamName) {
     res.status(403).json({ error: 'Only a team manager can see join requests.' })
     return
   }
 
-  const requests = await store.getTeamJoinRequests(user.team)
+  const requests = await store.getTeamJoinRequests(teamName)
   res.json({ requests })
 })
 
@@ -3446,7 +3475,12 @@ app.post('/api/team/join-requests/:requestId', async (req, res) => {
     res.status(401).json({ error: 'Unauthorized.' })
     return
   }
-  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+  if (!teamEditors.has(user.role.trim().toLowerCase())) {
+    res.status(403).json({ error: 'Only a team manager can answer join requests.' })
+    return
+  }
+  const teamName = await resolveManagedTeamName(user)
+  if (!teamName) {
     res.status(403).json({ error: 'Only a team manager can answer join requests.' })
     return
   }
@@ -3460,7 +3494,7 @@ app.post('/api/team/join-requests/:requestId', async (req, res) => {
     return
   }
 
-  const result = await store.decideTeamJoinRequest(requestId, user.team, decision, roleLabel, user.id)
+  const result = await store.decideTeamJoinRequest(requestId, teamName, decision, roleLabel, user.id)
   if (result.status === 'not-found') {
     res.status(404).json({ error: 'That join request no longer exists.' })
     return
@@ -3528,12 +3562,17 @@ app.get('/api/team/invited-members', async (req, res) => {
     res.status(401).json({ error: 'Unauthorized.' })
     return
   }
-  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+  if (!teamEditors.has(user.role.trim().toLowerCase())) {
+    res.status(403).json({ error: 'Only a team manager can see invited members.' })
+    return
+  }
+  const teamName = await resolveManagedTeamName(user)
+  if (!teamName) {
     res.status(403).json({ error: 'Only a team manager can see invited members.' })
     return
   }
 
-  const invites = await store.getTeamMemberInvites(user.team)
+  const invites = await store.getTeamMemberInvites(teamName)
   res.json({ invites })
 })
 
@@ -3543,13 +3582,18 @@ app.delete('/api/team/invited-members/:inviteId', async (req, res) => {
     res.status(401).json({ error: 'Unauthorized.' })
     return
   }
-  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+  if (!teamEditors.has(user.role.trim().toLowerCase())) {
+    res.status(403).json({ error: 'Only a team manager can remove invited members.' })
+    return
+  }
+  const teamName = await resolveManagedTeamName(user)
+  if (!teamName) {
     res.status(403).json({ error: 'Only a team manager can remove invited members.' })
     return
   }
 
   const inviteId = String(req.params.inviteId ?? '').trim()
-  const removed = await store.removeTeamMemberInvite(user.team, inviteId)
+  const removed = await store.removeTeamMemberInvite(teamName, inviteId)
   if (!removed) {
     res.status(404).json({ error: 'That invite no longer exists.' })
     return
@@ -3564,12 +3608,17 @@ app.get('/api/team/members', async (req, res) => {
     res.status(401).json({ error: 'Unauthorized.' })
     return
   }
-  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+  if (!teamEditors.has(user.role.trim().toLowerCase())) {
+    res.status(403).json({ error: 'Only a team manager can see the member list.' })
+    return
+  }
+  const teamName = await resolveManagedTeamName(user)
+  if (!teamName) {
     res.status(403).json({ error: 'Only a team manager can see the member list.' })
     return
   }
 
-  const members = await store.getTeamMembers(user.team)
+  const members = await store.getTeamMembers(teamName)
   res.json({ members })
 })
 
@@ -3579,7 +3628,12 @@ app.patch('/api/team/members/:accountId', async (req, res) => {
     res.status(401).json({ error: 'Unauthorized.' })
     return
   }
-  if (!teamEditors.has(user.role.trim().toLowerCase()) || !user.team?.trim()) {
+  if (!teamEditors.has(user.role.trim().toLowerCase())) {
+    res.status(403).json({ error: 'Only a team manager can change roles.' })
+    return
+  }
+  const teamName = await resolveManagedTeamName(user)
+  if (!teamName) {
     res.status(403).json({ error: 'Only a team manager can change roles.' })
     return
   }
@@ -3591,7 +3645,7 @@ app.patch('/api/team/members/:accountId', async (req, res) => {
     return
   }
 
-  const result = await store.updateTeamMemberRole(user.team, accountId, roleLabel)
+  const result = await store.updateTeamMemberRole(teamName, accountId, roleLabel)
   if (result.status === 'not-found') {
     res.status(404).json({ error: 'That member is not part of your team.' })
     return
