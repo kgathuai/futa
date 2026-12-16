@@ -1803,7 +1803,7 @@ export function TeamDashboardPage() {
       <TeamMembersDialog
         open={membersOpen}
         onClose={() => setMembersOpen(false)}
-        teamName={loggedInTeam ?? ''}
+        teamName={team.name?.trim() || loggedInTeam || ''}
       />
 
       <MatchLineupDialog

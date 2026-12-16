@@ -965,6 +965,52 @@ const ensureAccountContactIndexes = async () => {
   }
 }
 
+// One team can have one owner document. If an account's `team` field drifts
+// from the club it owns (legacy data, manual edits), sync it back so manager
+// tools like Members & invites resolve the same club as the team profile.
+const repairAccountTeamLinks = async () => {
+  try {
+    const teams = await TeamModel.find({ ownerAccountId: { $exists: true, $ne: '' } })
+      .sort({ updatedAt: -1 })
+      .lean<TeamDoc[]>()
+    const seenOwners = new Set<string>()
+    let fixed = 0
+    for (const team of teams) {
+      const ownerId = String(team.ownerAccountId ?? '')
+      if (!ownerId || seenOwners.has(ownerId)) {
+        continue
+      }
+      seenOwners.add(ownerId)
+      if (!mongoose.isValidObjectId(ownerId)) {
+        continue
+      }
+      const account = await AccountModel.findById(ownerId).lean<AccountDoc | null>()
+      if (!account) {
+        continue
+      }
+      if (String(account.team ?? '').trim().toLowerCase() === team.name.trim().toLowerCase()) {
+        continue
+      }
+      await AccountModel.updateOne(
+        { _id: account._id },
+        {
+          $set: {
+            team: team.name,
+            county: team.county,
+            homeGround: team.homeGround,
+          },
+        },
+      )
+      fixed += 1
+    }
+    if (fixed > 0) {
+      console.log(`[db] synced ${fixed} account team link(s) to their owned club`)
+    }
+  } catch (error) {
+    console.warn('[db] could not repair account team links:', error instanceof Error ? error.message : error)
+  }
+}
+
 export const connectDatabase = async (mongoUri: string) => {
   if (isConnected) {
     return
@@ -974,6 +1020,7 @@ export const connectDatabase = async (mongoUri: string) => {
   await mongoose.connect(mongoUri, { serverSelectionTimeoutMS: 8000 })
   isConnected = true
   await ensureAccountContactIndexes()
+  await repairAccountTeamLinks()
 }
 
 const createMatchFromFriendlyRequest = async (request: FriendlyRequestRecord, ownerAccountId: string) =>
