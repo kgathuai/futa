@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import FmdGoodOutlinedIcon from '@mui/icons-material/FmdGoodOutlined'
 import SportsSoccerOutlinedIcon from '@mui/icons-material/SportsSoccerOutlined'
@@ -62,7 +62,6 @@ export function HomePage() {
   const [showAnnounceForm, setShowAnnounceForm] = useState(false)
   const [onlyMySports, setOnlyMySports] = useState(false)
   const [visibleMatchCount, setVisibleMatchCount] = useState(HOME_MATCHES_PER_BATCH)
-  const loadMoreRef = useRef<HTMLDivElement | null>(null)
   const [teamLogos, setTeamLogos] = useState<Record<string, string | undefined>>({})
   const [teamOptions, setTeamOptions] = useState<string[]>([])
   const [refereeOptions, setRefereeOptions] = useState<Array<{ id: string; name: string }>>([])
@@ -433,18 +432,25 @@ export function HomePage() {
   }, [selectedSport, selectedStatus, onlyMySports])
 
   useEffect(() => {
-    if (isLoading || !hasMoreMatches || !loadMoreRef.current) {
+    if (isLoading || !hasMoreMatches) {
+      return
+    }
+    // Wait until the real footer is reached before loading the next four rows.
+    const footer = document.querySelector('footer')
+    if (!footer) {
       return
     }
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
-          setVisibleMatchCount((prev) => Math.min(prev + HOME_MATCHES_PER_BATCH, filteredMatches.length))
+          setVisibleMatchCount((prev) =>
+            Math.min(prev + HOME_MATCHES_PER_BATCH, filteredMatches.length),
+          )
         }
       },
-      { rootMargin: '500px 0px' },
+      { threshold: 0.01 },
     )
-    observer.observe(loadMoreRef.current)
+    observer.observe(footer)
     return () => observer.disconnect()
   }, [hasMoreMatches, isLoading, filteredMatches.length, visibleMatchCount])
 
@@ -993,13 +999,6 @@ export function HomePage() {
         })}
       </Box>
 
-      {!isLoading && hasMoreMatches && (
-        <Box ref={loadMoreRef} sx={{ py: 1.5, textAlign: 'center' }}>
-          <Typography sx={{ fontSize: '0.76rem', color: 'text.secondary' }}>
-            Loading more matches…
-          </Typography>
-        </Box>
-      )}
     </Stack>
   )
 }
