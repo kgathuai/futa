@@ -163,16 +163,16 @@ export function Layout() {
   const [isResendingVerification, setIsResendingVerification] = useState(false)
   const refereeNoticeShown = useRef(false)
   const [hideTopChrome, setHideTopChrome] = useState(false)
+  const isHomePage = location.pathname === '/'
 
-  // Auto-hide the sticky top banner when scrolling down; reveal it at the top
-  // or when the user scrolls back up.
+  // Auto-hide the top banner when the page or the fixed-height home feed
+  // scrolls down; reveal it at the top or when scrolling back up.
   useEffect(() => {
     let frame = 0
     let lastY = window.scrollY
-    const onScroll = () => {
+    const update = (y: number) => {
       cancelAnimationFrame(frame)
       frame = requestAnimationFrame(() => {
-        const y = window.scrollY
         if (y <= 12) {
           setHideTopChrome(false)
         } else if (y > lastY + 4) {
@@ -183,12 +183,23 @@ export function Layout() {
         lastY = y
       })
     }
+    const onScroll = () => update(window.scrollY)
+    const onInnerScroll = (event: Event) => {
+      const detail = (event as CustomEvent<{ y?: number }>).detail
+      update(Number(detail?.y ?? 0))
+    }
     window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('kambumbu:inner-scroll', onInnerScroll as EventListener)
     return () => {
       cancelAnimationFrame(frame)
       window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('kambumbu:inner-scroll', onInnerScroll as EventListener)
     }
   }, [])
+
+  useEffect(() => {
+    setHideTopChrome(false)
+  }, [location.pathname])
 
   // Join links can open the auth drawer straight on the register form; team
   // registration can also preselect the team-manager role.
@@ -1056,7 +1067,9 @@ export function Layout() {
   return (
     <Box
       sx={{
-        minHeight: '100vh',
+        height: isHomePage ? '100dvh' : undefined,
+        minHeight: isHomePage ? undefined : '100vh',
+        overflow: isHomePage ? 'hidden' : undefined,
         width: '100%',
         bgcolor: 'background.default',
         display: 'flex',
@@ -1075,8 +1088,19 @@ export function Layout() {
           borderColor: mode === 'light' ? 'rgba(11,18,32,0.12)' : 'rgba(159,176,201,0.14)',
           overflow: 'visible',
           display: { xs: 'none', sm: 'block' },
-          transform: hideTopChrome ? 'translateY(-110%)' : 'none',
-          transition: 'transform 220ms ease',
+          ...(isHomePage
+            ? {
+                position: 'static',
+                maxHeight: hideTopChrome ? 0 : 56,
+                overflow: 'hidden',
+                borderTopWidth: hideTopChrome ? 0 : 1,
+                borderBottomWidth: hideTopChrome ? 0 : 1,
+                transition: 'max-height 220ms ease',
+              }
+            : {
+                transform: hideTopChrome ? 'translateY(-110%)' : 'none',
+                transition: 'transform 220ms ease',
+              }),
         }}
       >
         <Container maxWidth="lg" sx={{ px: { xs: 2, md: 3 } }}>
@@ -1223,14 +1247,22 @@ export function Layout() {
           pb: 0.8,
           // Keep the logo visible while the page scrolls, until the user
           // scrolls down and the top banner tucks away.
-          position: 'sticky',
+          position: isHomePage ? 'static' : 'sticky',
           top: 0,
           zIndex: 1100,
           bgcolor: 'background.paper',
-          borderBottom: '1px solid',
+          borderBottom: hideTopChrome && isHomePage ? '0' : '1px solid',
           borderColor: mode === 'light' ? 'rgba(11,18,32,0.12)' : 'rgba(159,176,201,0.14)',
-          transform: hideTopChrome ? 'translateY(-110%)' : 'none',
-          transition: 'transform 220ms ease',
+          ...(isHomePage
+            ? {
+                maxHeight: hideTopChrome ? 0 : 44,
+                overflow: 'hidden',
+                transition: 'max-height 220ms ease',
+              }
+            : {
+                transform: hideTopChrome ? 'translateY(-110%)' : 'none',
+                transition: 'transform 220ms ease',
+              }),
         }}
       >
         <Box
@@ -2642,7 +2674,19 @@ export function Layout() {
         </DialogActions>
       </Dialog>
 
-      <Container maxWidth="lg" sx={{ py: 4, pb: { xs: 12, sm: 4 }, px: { xs: 2, md: 3 }, flex: 1, width: '100%' }}>
+      <Container
+        maxWidth="lg"
+        sx={{
+          py: 4,
+          pb: isHomePage ? { xs: 2, sm: 4 } : { xs: 12, sm: 4 },
+          px: { xs: 2, md: 3 },
+          flex: 1,
+          width: '100%',
+          ...(isHomePage
+            ? { minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }
+            : {}),
+        }}
+      >
         {loggedInUser && !emailVerified && emailVerificationEnabled && showVerifyBanner && (
           <Alert
             severity="warning"
