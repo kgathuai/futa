@@ -970,7 +970,7 @@ const ensureAccountContactIndexes = async () => {
 // tools like Members & invites resolve the same club as the team profile.
 const repairAccountTeamLinks = async () => {
   try {
-    const teams = await TeamModel.find({ ownerAccountId: { $exists: true, $ne: '' } })
+    const teams = await TeamModel.find({ ownerAccountId: { $ne: null } })
       .sort({ updatedAt: -1 })
       .lean<TeamDoc[]>()
     const seenOwners = new Set<string>()
