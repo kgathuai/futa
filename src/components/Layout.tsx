@@ -162,6 +162,33 @@ export function Layout() {
   const [registerNotice, setRegisterNotice] = useState<{ email: string; sent: boolean } | null>(null)
   const [isResendingVerification, setIsResendingVerification] = useState(false)
   const refereeNoticeShown = useRef(false)
+  const [hideTopChrome, setHideTopChrome] = useState(false)
+
+  // Auto-hide the sticky top banner when scrolling down; reveal it at the top
+  // or when the user scrolls back up.
+  useEffect(() => {
+    let frame = 0
+    let lastY = window.scrollY
+    const onScroll = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const y = window.scrollY
+        if (y <= 12) {
+          setHideTopChrome(false)
+        } else if (y > lastY + 4) {
+          setHideTopChrome(true)
+        } else if (y < lastY - 4) {
+          setHideTopChrome(false)
+        }
+        lastY = y
+      })
+    }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('scroll', onScroll)
+    }
+  }, [])
 
   // Join links can open the auth drawer straight on the register form; team
   // registration can also preselect the team-manager role.
@@ -1048,6 +1075,8 @@ export function Layout() {
           borderColor: mode === 'light' ? 'rgba(11,18,32,0.12)' : 'rgba(159,176,201,0.14)',
           overflow: 'visible',
           display: { xs: 'none', sm: 'block' },
+          transform: hideTopChrome ? 'translateY(-110%)' : 'none',
+          transition: 'transform 220ms ease',
         }}
       >
         <Container maxWidth="lg" sx={{ px: { xs: 2, md: 3 } }}>
@@ -1192,13 +1221,16 @@ export function Layout() {
           px: 2,
           pt: 1.2,
           pb: 0.8,
-          // Keep the logo visible while the page scrolls.
+          // Keep the logo visible while the page scrolls, until the user
+          // scrolls down and the top banner tucks away.
           position: 'sticky',
           top: 0,
           zIndex: 1100,
           bgcolor: 'background.paper',
           borderBottom: '1px solid',
           borderColor: mode === 'light' ? 'rgba(11,18,32,0.12)' : 'rgba(159,176,201,0.14)',
+          transform: hideTopChrome ? 'translateY(-110%)' : 'none',
+          transition: 'transform 220ms ease',
         }}
       >
         <Box
@@ -1229,6 +1261,8 @@ export function Layout() {
             bgcolor: 'background.paper',
             borderBottom: '1px solid',
             borderColor: mode === 'light' ? 'rgba(11,18,32,0.12)' : 'rgba(159,176,201,0.14)',
+            transform: hideTopChrome ? 'translateY(-52px)' : 'none',
+            transition: 'transform 220ms ease',
           }}
         >
           <Container maxWidth="lg" sx={{ px: { xs: 2, md: 3 } }}>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Box, Button, Card, CardContent, Chip, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, MenuItem, Stack, TextField, Typography } from '@mui/material'
 import FmdGoodOutlinedIcon from '@mui/icons-material/FmdGoodOutlined'
 import SportsSoccerOutlinedIcon from '@mui/icons-material/SportsSoccerOutlined'
@@ -37,6 +37,8 @@ interface AuthOutletContext {
   loggedInSports?: string[]
 }
 
+const HOME_MATCHES_PER_BATCH = 12
+
 const formatDateTime = (value: string) =>
   new Date(value).toLocaleString([], {
     weekday: 'short',
@@ -59,6 +61,8 @@ export function HomePage() {
   const [selectedStatus, setSelectedStatus] = useState('All')
   const [showAnnounceForm, setShowAnnounceForm] = useState(false)
   const [onlyMySports, setOnlyMySports] = useState(false)
+  const [visibleMatchCount, setVisibleMatchCount] = useState(HOME_MATCHES_PER_BATCH)
+  const loadMoreRef = useRef<HTMLDivElement | null>(null)
   const [teamLogos, setTeamLogos] = useState<Record<string, string | undefined>>({})
   const [teamOptions, setTeamOptions] = useState<string[]>([])
   const [refereeOptions, setRefereeOptions] = useState<Array<{ id: string; name: string }>>([])
@@ -421,6 +425,29 @@ export function HomePage() {
     return sportMatch && match.category === selectedStatus
   })
 
+  const visibleMatches = filteredMatches.slice(0, visibleMatchCount)
+  const hasMoreMatches = visibleMatchCount < filteredMatches.length
+
+  useEffect(() => {
+    setVisibleMatchCount(HOME_MATCHES_PER_BATCH)
+  }, [selectedSport, selectedStatus, onlyMySports])
+
+  useEffect(() => {
+    if (isLoading || !hasMoreMatches || !loadMoreRef.current) {
+      return
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleMatchCount((prev) => Math.min(prev + HOME_MATCHES_PER_BATCH, filteredMatches.length))
+        }
+      },
+      { rootMargin: '500px 0px' },
+    )
+    observer.observe(loadMoreRef.current)
+    return () => observer.disconnect()
+  }, [hasMoreMatches, isLoading, filteredMatches.length, visibleMatchCount])
+
   return (
     <Stack spacing={3.25} sx={{ width: '100%' }}>
   
@@ -740,7 +767,7 @@ export function HomePage() {
       )}
 
       <Box sx={{ display: 'grid', gap: 1.2, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
-        {!isLoading && filteredMatches.map((match) => {
+        {!isLoading && visibleMatches.map((match) => {
           const runtimeStatus = getMatchRuntimeStatus(match.kickoff, match.durationMinutes, match.homeScore, match.awayScore)
           const isPendingInvite = match.status === 'pending'
           const isDeclinedInvite = match.status === 'declined'
@@ -966,6 +993,13 @@ export function HomePage() {
         })}
       </Box>
 
+      {!isLoading && hasMoreMatches && (
+        <Box ref={loadMoreRef} sx={{ py: 1.5, textAlign: 'center' }}>
+          <Typography sx={{ fontSize: '0.76rem', color: 'text.secondary' }}>
+            Loading more matches…
+          </Typography>
+        </Box>
+      )}
     </Stack>
   )
 }
