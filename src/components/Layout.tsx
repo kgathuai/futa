@@ -1067,7 +1067,7 @@ export function Layout() {
   return (
     <Box
       sx={{
-        height: isHomePage ? '150dvh' : undefined,
+        height: isHomePage ? '100dvh' : undefined,
         minHeight: isHomePage ? undefined : '100vh',
         overflow: isHomePage ? 'hidden' : undefined,
         width: '100%',
