@@ -36,7 +36,7 @@ export const subscribeToApiLoading = (listener: (loading: boolean) => void) => {
   }
 }
 
-type RequestMethod = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+type RequestMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
 interface RequestOptions {
   method?: RequestMethod
@@ -407,6 +407,21 @@ export const api = {
     request<{ team: { name: string; manager: string; county: string; homeGround: string; level: 'Junior' | 'Amateur' | 'Semi-Pro'; bio: string; logoUrl?: string; phone?: string } }>('/api/team/select', {
       method: 'POST',
       body: { teamName },
+      token,
+    }),
+  saveMatchLineup: (
+    matchId: string,
+    payload: {
+      team: string
+      format: 7 | 11
+      starters: Array<{ id?: string; name: string; number?: number; position?: string }>
+      substitutes: Array<{ id?: string; name: string; number?: number; position?: string }>
+    },
+    token: string,
+  ) =>
+    request<MatchAnnouncement>(`/api/matches/${encodeURIComponent(matchId)}/lineup`, {
+      method: 'PUT',
+      body: payload,
       token,
     }),
   createTeam: (

@@ -99,6 +99,22 @@ export interface MatchEvent {
   createdAt: string
 }
 
+export interface LineupPlayer {
+  id?: string
+  name: string
+  number?: number
+  position?: string
+}
+
+export interface MatchLineup {
+  team: string
+  format: 7 | 11
+  starters: LineupPlayer[]
+  substitutes: LineupPlayer[]
+  updatedAt?: string
+  updatedBy?: string
+}
+
 export interface MatchAnnouncement {
   id: string
   homeTeam: string
@@ -133,6 +149,8 @@ export interface MatchAnnouncement {
   comments: MatchComment[]
   goals?: MatchGoal[]
   events?: MatchEvent[]
+  /** Pre-match squad lists: 7-a-side or 11-a-side starters plus substitutes. */
+  lineups?: MatchLineup[]
   tournamentId?: string
   round?: number
   engagement: {

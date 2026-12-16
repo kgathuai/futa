@@ -25,6 +25,7 @@ import { useMatchClock } from '../lib/useMatchClock'
 import { RowSkeleton } from '../components/LoadingSkeleton'
 import { LiveMatchBanner } from '../components/LiveMatchBanner'
 import { TeamMembersDialog } from '../components/TeamMembersDialog'
+import { MatchLineupDialog } from '../components/MatchLineupDialog'
 import { KENYAN_PHONE_HINT, validateTeamContact } from '../lib/phone'
 import { KENYA_COUNTIES } from '../lib/kenyaCounties'
 import { isIndividualSport } from '../lib/sports'
@@ -74,7 +75,7 @@ const formatPeriod = (startDate: string, endDate: string) => {
 export function TeamDashboardPage() {
   useMatchClock()
   const { loggedInUser, loggedInRole, loggedInAccountId, loggedInTeam } = useOutletContext<AuthOutletContext>()
-  const { team, createTeam, refreshTeam, addResultReport, friendlies } = useAppData()
+  const { team, createTeam, refreshTeam, addResultReport, friendlies, updateMatch } = useAppData()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -94,6 +95,7 @@ export function TeamDashboardPage() {
   useAutoHide(loggedInUser ?? '', () => setShowSignedIn(false))
   const [openCreateForm, setOpenCreateForm] = useState<CreateFormKey | null>(null)
   const [membersOpen, setMembersOpen] = useState(false)
+  const [lineupMatchId, setLineupMatchId] = useState<string | null>(null)
 
   const [awayTeam, setAwayTeam] = useState('')
   const [intraSquad, setIntraSquad] = useState(false)
@@ -1298,6 +1300,65 @@ export function TeamDashboardPage() {
               📍 {match.venue}
             </Typography>
 
+            {/* Team sheet (lineup) */}
+            {(() => {
+              const lineupTeam = [match.homeTeam, match.awayTeam].find(
+                (name) => name.trim().toLowerCase() === (loggedInTeam ?? '').trim().toLowerCase(),
+              )
+              if (!lineupTeam || !canCreateMatches) {
+                return null
+              }
+              const myLineup = (match.lineups ?? []).find(
+                (entry) => entry.team.trim().toLowerCase() === lineupTeam.trim().toLowerCase(),
+              )
+              const lineupLocked = hasStarted || match.status === 'finished' || match.status === 'playing'
+              return (
+                <Box sx={{ mt: 1.4, pt: 1.2, borderTop: '1px solid rgba(137,151,178,0.1)' }}>
+                  <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+                    <Box sx={{ minWidth: 0 }}>
+                      <Typography
+                        sx={{ fontSize: '0.68rem', fontWeight: 800, letterSpacing: '0.08em', color: '#8f9ab4' }}
+                      >
+                        TEAM SHEET · {lineupTeam}
+                      </Typography>
+                      <Typography sx={{ fontSize: '0.78rem', color: myLineup ? '#d7deee' : '#8f9ab4' }}>
+                        {myLineup
+                          ? `${myLineup.format}-a-side · ${myLineup.starters.length} starters · ${myLineup.substitutes.length} subs`
+                          : 'No lineup set yet.'}
+                      </Typography>
+                    </Box>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      disabled={lineupLocked}
+                      onClick={() => setLineupMatchId(match.id)}
+                      sx={{ textTransform: 'none', fontWeight: 700, whiteSpace: 'nowrap' }}
+                    >
+                      {lineupLocked ? 'Locked' : myLineup ? 'Edit lineup' : 'Set lineup'}
+                    </Button>
+                  </Stack>
+                  {myLineup && (
+                    <Box sx={{ mt: 0.7, display: 'grid', gap: 0.3 }}>
+                      <Typography sx={{ fontSize: '0.74rem', color: '#a0a8c0' }}>
+                        <strong>Starters:</strong>{' '}
+                        {myLineup.starters
+                          .map((player) => (player.number !== undefined ? `${player.name} (#${player.number})` : player.name))
+                          .join(', ')}
+                      </Typography>
+                      {myLineup.substitutes.length > 0 && (
+                        <Typography sx={{ fontSize: '0.74rem', color: '#a0a8c0' }}>
+                          <strong>Subs:</strong>{' '}
+                          {myLineup.substitutes
+                            .map((player) => (player.number !== undefined ? `${player.name} (#${player.number})` : player.name))
+                            .join(', ')}
+                        </Typography>
+                      )}
+                    </Box>
+                  )}
+                </Box>
+              )
+            })()}
+
             {isPendingInvite && loggedInTeam === match.awayTeam && canCreateMatches && (
               <Stack direction="row" spacing={1} sx={{ mt: 1.5, alignItems: 'center' }}>
                 <Typography sx={{ fontSize: '0.78rem', color: '#f4b84f' }}>
@@ -1688,6 +1749,8 @@ export function TeamDashboardPage() {
     })
   }
 
+  const lineupMatch = lineupMatchId ? myMatches.find((match) => match.id === lineupMatchId) ?? null : null
+
   return (
     <Stack spacing={3}>
     
@@ -1706,6 +1769,17 @@ export function TeamDashboardPage() {
         open={membersOpen}
         onClose={() => setMembersOpen(false)}
         teamName={loggedInTeam ?? ''}
+      />
+
+      <MatchLineupDialog
+        open={Boolean(lineupMatch)}
+        match={lineupMatch}
+        team={loggedInTeam ?? ''}
+        onClose={() => setLineupMatchId(null)}
+        onSaved={(updated) => {
+          setMyMatches((prev) => prev.map((match) => (match.id === updated.id ? updated : match)))
+          updateMatch(updated)
+        }}
       />
 
       {globalError && (

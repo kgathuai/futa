@@ -170,6 +170,28 @@ const goalSchema = new Schema(
   { _id: false },
 )
 
+const lineupPlayerSchema = new Schema(
+  {
+    id: { type: String, required: false },
+    name: { type: String, required: true },
+    number: { type: Number, required: false },
+    position: { type: String, required: false },
+  },
+  { _id: false },
+)
+
+const matchLineupSchema = new Schema(
+  {
+    team: { type: String, required: true },
+    format: { type: Number, required: true },
+    starters: { type: [lineupPlayerSchema], required: true, default: [] },
+    substitutes: { type: [lineupPlayerSchema], required: true, default: [] },
+    updatedAt: { type: String, required: false },
+    updatedBy: { type: String, required: false },
+  },
+  { _id: false },
+)
+
 const matchSchema = new Schema(
   {
     id: { type: String, required: true, unique: true },
@@ -198,6 +220,8 @@ const matchSchema = new Schema(
     goals: { type: [goalSchema], required: true, default: [] },
     // Live match timeline: goals, cards and substitutions with a minute.
     events: { type: [Schema.Types.Mixed], required: false, default: [] },
+    // Pre-match team sheets (one per team): 7-a-side or 11-a-side plus subs.
+    lineups: { type: [matchLineupSchema], required: false, default: [] },
     scoreReminderSentAt: { type: Date, required: false },
     startReminderSentAt: { type: Date, required: false },
     kickoffNotifiedAt: { type: Date, required: false },
@@ -2735,6 +2759,47 @@ export const store = {
       return null
     }
     return MatchModel.findOne({ id: matchId }).lean()
+  },
+  setMatchLineup: async (
+    matchId: string,
+    lineup: {
+      team: string
+      format: number
+      starters: Array<{ id?: string; name: string; number?: number; position?: string }>
+      substitutes: Array<{ id?: string; name: string; number?: number; position?: string }>
+      updatedBy?: string
+    },
+  ) => {
+    const match = await MatchModel.findOne({ id: matchId }).lean()
+    if (!match) {
+      return null
+    }
+    type LineupEntry = {
+      team: string
+      format: number
+      starters: Array<{ id?: string; name: string; number?: number; position?: string }>
+      substitutes: Array<{ id?: string; name: string; number?: number; position?: string }>
+      updatedAt?: string
+      updatedBy?: string
+    }
+    const rawLineups = (match as { lineups?: unknown }).lineups
+    const current: LineupEntry[] = Array.isArray(rawLineups) ? (rawLineups as LineupEntry[]) : []
+    const next = current.filter(
+      (entry) => String(entry.team).trim().toLowerCase() !== lineup.team.trim().toLowerCase(),
+    )
+    next.push({
+      team: lineup.team,
+      format: lineup.format,
+      starters: lineup.starters,
+      substitutes: lineup.substitutes,
+      updatedAt: new Date().toISOString(),
+      updatedBy: lineup.updatedBy,
+    })
+    return MatchModel.findOneAndUpdate(
+      { id: matchId },
+      { $set: { lineups: next } },
+      { returnDocument: 'after' },
+    ).lean()
   },
   updateMatchDetails: async (
     matchId: string,

@@ -910,6 +910,41 @@ export function HomePage() {
                 ) : null}
               </Stack>
 
+              {match.lineups && match.lineups.length > 0 && Date.now() >= new Date(match.kickoff).getTime() && (
+                <Box
+                  sx={{
+                    mt: 1,
+                    p: 1,
+                    borderRadius: 1.2,
+                    bgcolor: 'rgba(137,151,178,0.08)',
+                    display: 'grid',
+                    gap: 0.5,
+                  }}
+                >
+                  {match.lineups.map((lineup) => (
+                    <Box key={`${match.id}-lineup-${lineup.team}`}>
+                      <Typography sx={{ fontSize: '0.68rem', fontWeight: 800, color: 'text.secondary', letterSpacing: '0.04em' }}>
+                        {lineup.team} · {lineup.format}-a-side lineup
+                      </Typography>
+                      <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary' }}>
+                        <strong>Starters:</strong>{' '}
+                        {lineup.starters
+                          .map((player) => (player.number !== undefined ? `${player.name} (#${player.number})` : player.name))
+                          .join(', ')}
+                      </Typography>
+                      {lineup.substitutes.length > 0 && (
+                        <Typography sx={{ fontSize: '0.72rem', color: 'text.secondary' }}>
+                          <strong>Subs:</strong>{' '}
+                          {lineup.substitutes
+                            .map((player) => (player.number !== undefined ? `${player.name} (#${player.number})` : player.name))
+                            .join(', ')}
+                        </Typography>
+                      )}
+                    </Box>
+                  ))}
+                </Box>
+              )}
+
               {firstCommentText ? (
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.9 }}>
                   {firstCommentText}

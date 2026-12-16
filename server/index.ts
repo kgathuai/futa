@@ -824,6 +824,114 @@ app.delete('/api/matches/:matchId/events/:eventId', async (req, res) => {
 
 // Edit a fixture (even after confirmation). The creator, either team's management
 // or an admin may edit; the other side is notified of the change.
+// Team sheet: TM/Coach/captain set a 7-a-side or 11-a-side lineup plus subs
+// for their own team before kickoff. One lineup per team per match.
+app.put('/api/matches/:matchId/lineup', async (req, res) => {
+  const user = await getRequestUser(req.header('authorization'))
+  if (!user) {
+    res.status(401).json({ error: 'Unauthorized.' })
+    return
+  }
+  if (!teamEditors.has(normalizeRole(user.role))) {
+    res.status(403).json({ error: 'Only TM, Coach, captain, or an admin can set a lineup.' })
+    return
+  }
+
+  const body = req.body as {
+    team?: string
+    format?: number
+    starters?: Array<{ id?: string; name?: string; number?: number; position?: string }>
+    substitutes?: Array<{ id?: string; name?: string; number?: number; position?: string }>
+  }
+  const team = body.team?.trim() || user.team
+  if (!team || !canManageTeam(user, team)) {
+    res.status(403).json({ error: 'You can only set the lineup for your own team.' })
+    return
+  }
+
+  const format = Number(body.format)
+  if (format !== 7 && format !== 11) {
+    res.status(400).json({ error: 'Choose 7-a-side or 11-a-side.' })
+    return
+  }
+
+  const match = await store.getMatchById(req.params.matchId ?? '')
+  if (!match) {
+    res.status(404).json({ error: 'Match not found.' })
+    return
+  }
+
+  const teamInMatch = [match.homeTeam, match.awayTeam].some((name: string) => {
+    const trimmed = String(name).trim().toLowerCase()
+    const wanted = team.toLowerCase()
+    return trimmed === wanted || (match.intraSquad && trimmed.startsWith(`${wanted} `))
+  })
+  if (!teamInMatch) {
+    res.status(403).json({ error: 'Your team is not playing in this match.' })
+    return
+  }
+
+  if (new Date(match.kickoff).getTime() <= Date.now()) {
+    res.status(409).json({ error: 'Lineups lock when the match kicks off.' })
+    return
+  }
+
+  const normalizeLineupPlayers = (
+    entries: Array<{ id?: string; name?: string; number?: number; position?: string }> | undefined,
+  ) => {
+    const players: Array<{ id?: string; name: string; number?: number; position?: string }> = []
+    const seen = new Set<string>()
+    for (const entry of entries ?? []) {
+      const name = entry.name?.trim() ?? ''
+      if (!name) {
+        continue
+      }
+      const key = name.toLowerCase()
+      if (seen.has(key)) {
+        continue
+      }
+      seen.add(key)
+      players.push({
+        id: entry.id?.trim() || undefined,
+        name,
+        number: Number.isFinite(Number(entry.number)) && entry.number !== undefined ? Number(entry.number) : undefined,
+        position: entry.position?.trim() || undefined,
+      })
+    }
+    return players
+  }
+
+  const starters = normalizeLineupPlayers(body.starters)
+  const substitutes = normalizeLineupPlayers(body.substitutes)
+  if (starters.length !== format) {
+    res.status(400).json({ error: `Choose exactly ${format} starters for ${format}-a-side.` })
+    return
+  }
+  if (substitutes.length > 15) {
+    res.status(400).json({ error: 'Too many substitutes.' })
+    return
+  }
+  const starterNames = new Set(starters.map((player) => player.name.toLowerCase()))
+  if (substitutes.some((player) => starterNames.has(player.name.toLowerCase()))) {
+    res.status(400).json({ error: 'A player cannot be both a starter and a substitute.' })
+    return
+  }
+
+  const updated = await store.setMatchLineup(req.params.matchId ?? '', {
+    team,
+    format,
+    starters,
+    substitutes,
+    updatedBy: user.id,
+  })
+  if (!updated) {
+    res.status(404).json({ error: 'Match not found.' })
+    return
+  }
+
+  res.json(sanitizeMatchForViewer(updated as MatchWithInteractions, user.id))
+})
+
 app.patch('/api/matches/:matchId', async (req, res) => {
   const user = await getRequestUser(req.header('authorization'))
   if (!user) {
