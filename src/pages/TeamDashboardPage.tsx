@@ -980,6 +980,27 @@ export function TeamDashboardPage() {
   const squadNamesFor = (teamName: string) =>
     squad.filter((player) => player.team.toLowerCase() === teamName.toLowerCase()).map((player) => player.name)
 
+  // Match events are logged against our own team, so the player picker is
+  // limited to players that already exist in our squad or saved match lineup.
+  const eventPlayerOptionsFor = (match: MatchAnnouncement) => {
+    const ownTeam = (loggedInTeam ?? '').trim().toLowerCase()
+    if (!ownTeam) {
+      return []
+    }
+    const names = new Set<string>()
+    squad.forEach((player) => {
+      if (player.team.trim().toLowerCase() === ownTeam) {
+        names.add(player.name)
+      }
+    })
+    const lineup = (match.lineups ?? []).find(
+      (entry) => entry.team.trim().toLowerCase() === ownTeam,
+    )
+    lineup?.starters.forEach((player) => names.add(player.name))
+    lineup?.substitutes.forEach((player) => names.add(player.name))
+    return Array.from(names).sort((a, b) => a.localeCompare(b))
+  }
+
   const handleRequestReschedule = async (match: MatchAnnouncement) => {
     const token = api.getToken()
     const newKickoff = rescheduleDrafts[match.id] ?? ''
@@ -1030,7 +1051,12 @@ export function TeamDashboardPage() {
 
     const draft = eventDrafts[match.id] ?? { type: 'goal' as const, player: '', minute: '' }
     if (!draft.player.trim()) {
-      setGlobalError('Enter the player for that event.')
+      setGlobalError('Select the player for that event.')
+      return
+    }
+    const validPlayers = eventPlayerOptionsFor(match)
+    if (!validPlayers.some((name) => name.toLowerCase() === draft.player.trim().toLowerCase())) {
+      setGlobalError('Pick a player from your existing squad or match lineup.')
       return
     }
 
@@ -1589,10 +1615,9 @@ export function TeamDashboardPage() {
                           <MenuItem value="sub">Sub</MenuItem>
                         </TextField>
                         <Autocomplete
-                          freeSolo
                           size="small"
-                          options={[...squadNamesFor(match.homeTeam), ...squadNamesFor(match.awayTeam)]}
-                          value={eventDrafts[match.id]?.player ?? ''}
+                          options={eventPlayerOptionsFor(match)}
+                          value={eventDrafts[match.id]?.player || null}
                           onChange={(_event, value) =>
                             setEventDrafts((prev) => ({
                               ...prev,
@@ -1613,9 +1638,19 @@ export function TeamDashboardPage() {
                               },
                             }))
                           }
+                          noOptionsText="No players yet — add players to your squad first."
                           sx={{ flex: 1, minWidth: 130 }}
                           renderInput={(params) => (
-                            <TextField {...params} label="Player" sx={{ '& .MuiInputBase-input': { fontSize: '0.74rem' } }} />
+                            <TextField
+                              {...params}
+                              label="Player"
+                              helperText={
+                                eventPlayerOptionsFor(match).length === 0
+                                  ? 'No squad or lineup players for your team'
+                                  : `From ${loggedInTeam ?? 'your team'}'s squad`
+                              }
+                              sx={{ '& .MuiInputBase-input': { fontSize: '0.74rem' } }}
+                            />
                           )}
                         />
                         <TextField
